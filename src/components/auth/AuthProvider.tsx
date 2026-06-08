@@ -26,6 +26,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               id: data.user.id,
               email: data.user.email,
               name: data.user.name,
+              image: data.user.avatar || data.user.image || firebaseUser.photoURL || null,
               credits: data.user.credits,
             });
           } else {
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               id: firebaseUser.uid,
               email: firebaseUser.email || "",
               name: firebaseUser.displayName || "Studio User",
+              image: firebaseUser.photoURL || null,
               credits: 100, 
             });
           }

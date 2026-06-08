@@ -17,17 +17,30 @@ export async function POST(req: Request) {
       where: { email: decodedToken.email! },
       update: {
         name: decodedToken.name || decodedToken.email?.split("@")[0],
+        avatar: decodedToken.picture || null,
       },
       create: {
         id: decodedToken.uid,
         email: decodedToken.email!,
         name: decodedToken.name || decodedToken.email?.split("@")[0] || "User",
         passwordHash: "firebase-managed", // Passwords handled by Firebase
+        avatar: decodedToken.picture || null,
         credits: 100, // Default signup credits
       },
     });
 
-    return NextResponse.json({ user });
+    const response = NextResponse.json({ user });
+
+    // Set a session cookie for the middleware to read
+    response.cookies.set("session-token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60, // 7 days
+      path: "/",
+    });
+
+    return response;
   } catch (error) {
     console.error("Auth sync error:", error);
     return NextResponse.json({ error: "Authentication failed" }, { status: 401 });

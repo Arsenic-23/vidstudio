@@ -111,9 +111,9 @@ export default function LoginPage() {
             className="relative z-10 flex items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] w-fit"
           >
             <div className="flex -space-x-2">
-              <div className="w-8 h-8 rounded-full border border-black bg-zinc-800" />
-              <div className="w-8 h-8 rounded-full border border-black bg-zinc-700" />
-              <div className="w-8 h-8 rounded-full border border-black bg-zinc-600" />
+              <img src="https://i.pravatar.cc/100?img=32" alt="Creator" className="w-8 h-8 rounded-full border border-black object-cover bg-zinc-800" />
+              <img src="https://i.pravatar.cc/100?img=47" alt="Creator" className="w-8 h-8 rounded-full border border-black object-cover bg-zinc-700" />
+              <img src="https://i.pravatar.cc/100?img=68" alt="Creator" className="w-8 h-8 rounded-full border border-black object-cover bg-zinc-600" />
             </div>
             <div className="text-xs text-zinc-500 leading-tight">
               <span className="text-zinc-300 font-medium block">Elite Creators</span>

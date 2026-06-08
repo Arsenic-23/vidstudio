@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useAuthStore } from "@/stores/auth-store";
@@ -30,6 +30,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const notificationsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -45,6 +46,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       localStorage.setItem("sidebar-collapsed", String(newState));
     }
   };
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
+        setNotificationsOpen(false);
+      }
+    };
+
+    if (notificationsOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [notificationsOpen]);
 
   useEffect(() => {
     async function checkAuth() {
@@ -314,7 +330,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
 
             {/* Notifications button */}
-            <div className="relative">
+            <div className="relative" ref={notificationsRef}>
               <button
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
                 className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary/40 rounded-lg transition-all border border-transparent hover:border-border/50 cursor-pointer"
@@ -325,14 +341,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
               <AnimatePresence>
                 {notificationsOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setNotificationsOpen(false)} />
-                    <motion.div
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                      className="absolute right-0 mt-2.5 w-80 rounded-xl border border-border/60 bg-card/95 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)] z-50"
-                    >
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    className="absolute right-0 mt-2.5 w-80 rounded-xl border border-border/60 bg-card/95 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)] z-50"
+                  >
                       <h4 className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest mb-3 px-1 font-mono">
                         Recent Notifications
                       </h4>
@@ -349,16 +363,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </div>
                       </div>
                     </motion.div>
-                  </>
                 )}
               </AnimatePresence>
             </div>
 
             {/* Profile Avatar */}
             <div className="flex items-center gap-2 border-l border-border/50 pl-4">
-              <div className="w-7 h-7 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-foreground text-xs font-semibold shadow-inner">
-                {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
-              </div>
+              {user.image ? (
+                <img src={user.image} alt={user.name || "User"} referrerPolicy="no-referrer" className="w-7 h-7 rounded-full object-cover border border-border/60 shadow-inner" />
+              ) : (
+                <div className="w-7 h-7 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-foreground text-xs font-semibold shadow-inner">
+                  {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
+                </div>
+              )}
               <div className="hidden md:block text-left leading-none">
                 <p className="text-xs font-semibold text-foreground leading-none">{user.name}</p>
                 <p className="text-[9px] text-muted-foreground mt-1 leading-none">{user.email}</p>
@@ -447,21 +464,40 @@ function SidebarUserSection({
   if (isCollapsed) {
     return (
       <div className="flex flex-col items-center p-1">
-        <div 
-          className="w-8 h-8 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-foreground text-xs font-semibold shadow-inner"
-          title={`${user.name} (${user.email})`}
-        >
-          {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
-        </div>
+        {user.image ? (
+          <img 
+            src={user.image} 
+            alt={user.name || "User"} 
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 rounded-full object-cover border border-border/60 shadow-inner"
+            title={`${user.name} (${user.email})`}
+          />
+        ) : (
+          <div 
+            className="w-8 h-8 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-foreground text-xs font-semibold shadow-inner"
+            title={`${user.name} (${user.email})`}
+          >
+            {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className="flex items-center gap-3 p-1">
-      <div className="w-8 h-8 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-foreground text-xs font-semibold shadow-inner">
-        {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
-      </div>
+      {user.image ? (
+        <img 
+          src={user.image} 
+          alt={user.name || "User"} 
+          referrerPolicy="no-referrer"
+          className="w-8 h-8 rounded-full object-cover border border-border/60 shadow-inner"
+        />
+      ) : (
+        <div className="w-8 h-8 rounded-full bg-secondary border border-border/60 flex items-center justify-center text-foreground text-xs font-semibold shadow-inner">
+          {user.name?.charAt(0).toUpperCase() || user.email.charAt(0).toUpperCase()}
+        </div>
+      )}
       <div className="flex-grow min-w-0">
         <p className="text-sm font-semibold text-foreground truncate leading-none">{user.name}</p>
         <p className="text-xs text-muted-foreground truncate mt-1 leading-none">{user.email}</p>

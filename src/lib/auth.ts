@@ -9,8 +9,9 @@ const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface AuthUser {
   id: string;
-  email: string;
   name: string | null;
+  email: string;
+  image?: string | null;
   credits: number;
 }
 
@@ -99,6 +100,7 @@ export async function getSession(): Promise<AuthUser | null> {
         id: dbUser.id,
         email: dbUser.email,
         name: dbUser.name,
+        image: dbUser.avatar || decoded.picture || null,
         credits: dbUser.credits,
       };
     }
@@ -107,6 +109,7 @@ export async function getSession(): Promise<AuthUser | null> {
       id: decoded.uid,
       email: decoded.email || "",
       name: decoded.name || "User",
+      image: decoded.picture,
       credits: 100,
     };
   } catch (err) {
@@ -125,6 +128,7 @@ export async function getSession(): Promise<AuthUser | null> {
           id: session.user.id,
           email: session.user.email,
           name: session.user.name,
+          image: session.user.avatar,
           credits: session.user.credits,
         };
       }
