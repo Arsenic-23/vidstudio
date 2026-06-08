@@ -1,7 +1,8 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import prisma from "@/lib/prisma";
+import { adminAuth } from "@/lib/firebase/admin";
 
 const JWT_SECRET = process.env.JWT_SECRET || "fallback-secret";
 const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -69,38 +70,75 @@ export async function createSession(userOrId: string | any): Promise<string> {
 }
 
 export async function getSession(): Promise<AuthUser | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("session-token")?.value;
+  const headersList = await headers();
+  const authHeader = headersList.get("authorization");
+  let token = null;
+
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    token = authHeader.split("Bearer ")[1];
+  }
+
+  if (!token) {
+    const cookieStore = await cookies();
+    token = cookieStore.get("session-token")?.value;
+  }
 
   if (!token) return null;
 
-  const decoded = verifyToken(token);
-  if (!decoded) return null;
-
   try {
-    const session = await prisma.session.findUnique({
-      where: { token },
-      include: { user: true },
+    // Attempt Firebase verification
+    const decoded = await adminAuth.verifyIdToken(token);
+    
+    // Fetch from Postgres
+    const dbUser = await prisma.user.findUnique({
+      where: { email: decoded.email }
     });
 
-    if (session && session.expiresAt >= new Date()) {
+    if (dbUser) {
       return {
-        id: session.user.id,
-        email: session.user.email,
-        name: session.user.name,
-        credits: session.user.credits,
+        id: dbUser.id,
+        email: dbUser.email,
+        name: dbUser.name,
+        credits: dbUser.credits,
       };
     }
-  } catch {
-    // Fallback to JWT payload if database is offline or record not found
-  }
+    
+    return {
+      id: decoded.uid,
+      email: decoded.email || "",
+      name: decoded.name || "User",
+      credits: 100,
+    };
+  } catch (err) {
+    // Fallback to legacy JWT verification
+    const decoded = verifyToken(token);
+    if (!decoded) return null;
 
-  return {
-    id: decoded.userId || "mock-user-id",
-    email: decoded.email || "mock@example.com",
-    name: decoded.name || "Mock User",
-    credits: decoded.credits ?? 100,
-  };
+    try {
+      const session = await prisma.session.findUnique({
+        where: { token },
+        include: { user: true },
+      });
+
+      if (session && session.expiresAt >= new Date()) {
+        return {
+          id: session.user.id,
+          email: session.user.email,
+          name: session.user.name,
+          credits: session.user.credits,
+        };
+      }
+    } catch {
+      // DB offline fallback
+    }
+
+    return {
+      id: decoded.userId || "mock-user-id",
+      email: decoded.email || "mock@example.com",
+      name: decoded.name || "Mock User",
+      credits: decoded.credits ?? 100,
+    };
+  }
 }
 
 export async function deleteSession(token: string): Promise<void> {

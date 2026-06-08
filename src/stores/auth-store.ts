@@ -2,6 +2,8 @@
 
 import { create } from "zustand";
 import { AuthUser } from "@/lib/auth";
+import { auth } from "@/lib/firebase/config";
+import { signOut } from "firebase/auth";
 
 interface AuthState {
   user: AuthUser | null;
@@ -17,8 +19,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   setUser: (user) => set({ user }),
   setLoading: (isLoading) => set({ isLoading }),
   logout: async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    set({ user: null });
-    window.location.href = "/auth/login";
+    try {
+      await signOut(auth);
+      set({ user: null });
+      window.location.href = "/login";
+    } catch (error) {
+      console.error("Logout failed", error);
+    }
   },
 }));
