@@ -38,11 +38,15 @@ interface EditorState {
   magneticSnapping: boolean;
   showCaptions: boolean;
   background: { type: string; value: string };
+  volume: number;
+  activeTab: string;
+  isSaved: boolean;
+  projectId: string | null;
 
-  // Actions
+  
   setClips: (clips: EditorClip[]) => void;
   addClip: (clip: EditorClip) => void;
-  updateClip: (id: string, updates: Partial<EditorClip>) => void;
+  updateClip: (id: string, updates: Partial<EditorClip>, skipHistory?: boolean) => void;
   removeClip: (id: string) => void;
   selectClip: (id: string | null) => void;
   setZoom: (zoom: number) => void;
@@ -53,13 +57,21 @@ interface EditorState {
   setBackground: (bg: { type: string; value: string }) => void;
   toggleMagneticSnapping: () => void;
   toggleCaptions: () => void;
+  setVolume: (volume: number) => void;
+  setActiveTab: (tab: string) => void;
+  setFps: (fps: number) => void;
+  setWidth: (width: number) => void;
+  setHeight: (height: number) => void;
+  setIsSaved: (saved: boolean) => void;
+  setProjectId: (id: string | null) => void;
+  markUnsaved: () => void;
 
-  // History
+  
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
 
-  // Clip operations
+  
   moveClip: (id: string, newStart: number) => void;
   resizeClip: (id: string, newStart: number, newEnd: number) => void;
   duplicateClip: (id: string) => void;
@@ -82,19 +94,26 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   magneticSnapping: true,
   showCaptions: true,
   background: { type: "color", value: "#000000" },
+  volume: 1,
+  activeTab: "footage",
+  isSaved: true,
+  projectId: null,
 
   setClips: (clips) => {
     get().pushHistory();
-    set({ clips });
+    set({ clips, isSaved: false });
   },
   addClip: (clip) => {
     get().pushHistory();
-    set((state) => ({ clips: [...state.clips, clip] }));
+    set((state) => ({ clips: [...state.clips, clip], isSaved: false }));
   },
-  updateClip: (id, updates) => {
-    get().pushHistory();
+  updateClip: (id, updates, skipHistory = false) => {
+    if (!skipHistory) {
+      get().pushHistory();
+    }
     set((state) => ({
       clips: state.clips.map((c) => (c.id === id ? { ...c, ...updates } : c)),
+      isSaved: false,
     }));
   },
   removeClip: (id) => {
@@ -102,6 +121,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set((state) => ({
       clips: state.clips.filter((c) => c.id !== id),
       selectedClipId: state.selectedClipId === id ? null : state.selectedClipId,
+      isSaved: false,
     }));
   },
   selectClip: (id) => set({ selectedClipId: id }),
@@ -122,6 +142,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setBackground: (background) => set({ background }),
   toggleMagneticSnapping: () => set((state) => ({ magneticSnapping: !state.magneticSnapping })),
   toggleCaptions: () => set((state) => ({ showCaptions: !state.showCaptions })),
+  setVolume: (volume) => set({ volume: Math.max(0, Math.min(1, volume)) }),
+  setActiveTab: (activeTab) => set({ activeTab }),
+  setFps: (fps) => set({ fps }),
+  setWidth: (width) => set({ width }),
+  setHeight: (height) => set({ height }),
+  setIsSaved: (isSaved) => set({ isSaved }),
+  setProjectId: (projectId) => set({ projectId }),
+  markUnsaved: () => set({ isSaved: false }),
 
   undo: () => {
     const { history, clips } = get();
@@ -151,7 +179,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const { clips, history } = get();
     set({
       history: {
-        past: [...history.past.slice(-50), clips], // Keep last 50 states
+        past: [...history.past.slice(-50), clips], 
         future: [],
       },
     });
@@ -164,7 +192,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
     let finalStart = newStart;
 
-    // Magnetic snapping
+    
     if (magneticSnapping) {
       const snapThreshold = 0.1;
       for (const other of clips) {

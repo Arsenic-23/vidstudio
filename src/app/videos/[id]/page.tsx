@@ -5,7 +5,6 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { motion } from "framer-motion";
 import {
   Download,
   Cpu,
@@ -15,7 +14,6 @@ import {
   Clock,
   Maximize2,
   HardDrive,
-  CheckCircle2,
   Film,
   AlertCircle,
   Loader2,
@@ -34,13 +32,45 @@ interface ProjectDetails {
     wordCount?: number;
     cost?: number;
   };
+  timeline?: {
+    duration: number | null;
+    fps: number | null;
+    width: number | null;
+    height: number | null;
+  } | null;
   renders: Array<{
     id: string;
     status: string;
     progress: number;
     outputUrl: string | null;
     completedAt: string | null;
+    fileSize?: number | null;
+    duration?: number | null;
+    width?: number | null;
+    height?: number | null;
+    fps?: number | null;
   }>;
+}
+
+
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+
+function resolutionLabel(width: number, height: number): string {
+  const labels: Record<number, string> = { 2160: "4K UHD", 1440: "1440p (QHD)", 1080: "1080p (FHD)", 720: "720p (HD)", 480: "480p (SD)" };
+  return `${labels[height] ? labels[height] + " · " : ""}${width}×${height}`;
 }
 
 export default function VideoDetailsPage() {
@@ -118,16 +148,26 @@ export default function VideoDetailsPage() {
   }
 
   const latestRender = project.renders?.[0];
+  const completedRender = project.renders?.find((r) => r.status === "COMPLETED");
   const isCompleted = latestRender?.status === "COMPLETED";
   const outputUrl = latestRender?.outputUrl;
 
-  const durationStr = project.estimation?.duration
-    ? `${Math.floor(project.estimation.duration / 60)}m ${Math.floor(project.estimation.duration % 60)}s`
-    : "0s";
+  
+  const realDuration =
+    completedRender?.duration ?? project.timeline?.duration ?? project.estimation?.duration ?? null;
+  const durationStr = realDuration != null ? formatDuration(realDuration) : "—";
+
+  const width = completedRender?.width ?? project.timeline?.width ?? null;
+  const height = completedRender?.height ?? project.timeline?.height ?? null;
+  const resolutionStr = width && height ? resolutionLabel(width, height) : "—";
+
+  const fps = completedRender?.fps ?? project.timeline?.fps ?? null;
+
+  const fileSizeStr = completedRender?.fileSize != null ? formatBytes(completedRender.fileSize) : isCompleted ? "—" : "Not compiled";
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans antialiased">
-      {/* Top Header */}
+      {}
       <header className="sticky top-0 z-30 flex items-center justify-between h-16 px-6 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="flex items-center gap-4">
           <Link href="/dashboard" className="p-2 -ml-2 text-muted-foreground hover:text-foreground rounded-lg border border-transparent hover:border-border hover:bg-secondary/40 transition-colors">
@@ -146,9 +186,9 @@ export default function VideoDetailsPage() {
         </div>
       </header>
 
-      {/* Main content grid */}
+      {}
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start pb-20">
-        {/* Left Side: Video Player Preview (2 Columns) */}
+        {}
         <div className="lg:col-span-2 space-y-6">
           <div className="aspect-video bg-black/45 rounded-2xl overflow-hidden border border-border shadow-2xl relative flex items-center justify-center">
             {isCompleted && outputUrl ? (
@@ -196,7 +236,7 @@ export default function VideoDetailsPage() {
           </div>
         </div>
 
-        {/* Right Side: Metadata details & actions (1 Column) */}
+        {}
         <div className="lg:col-span-1 space-y-6">
           <Card className="glass-card border-border bg-card/40 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
@@ -207,7 +247,7 @@ export default function VideoDetailsPage() {
                 <span className="text-xs font-bold text-white uppercase tracking-widest">Metadata Profile</span>
               </div>
 
-              {/* Specs Grid */}
+              {}
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs text-muted-foreground border-b border-border pb-3">
                   <div className="flex items-center gap-1.5">
@@ -222,7 +262,23 @@ export default function VideoDetailsPage() {
                     <Maximize2 className="w-3.5 h-3.5 text-muted-foreground/60" />
                     <span>Resolution</span>
                   </div>
-                  <span className="font-bold text-white font-mono">1080p (FHD)</span>
+                  <span className="font-bold text-white font-mono">{resolutionStr}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs text-muted-foreground border-b border-border pb-3">
+                  <div className="flex items-center gap-1.5">
+                    <Film className="w-3.5 h-3.5 text-muted-foreground/60" />
+                    <span>Frame Rate</span>
+                  </div>
+                  <span className="font-bold text-white font-mono">{fps != null ? `${fps} fps` : "—"}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs text-muted-foreground border-b border-border pb-3">
+                  <div className="flex items-center gap-1.5">
+                    <Info className="w-3.5 h-3.5 text-muted-foreground/60" />
+                    <span>Format</span>
+                  </div>
+                  <span className="font-bold text-white font-mono uppercase">{project.format}</span>
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-muted-foreground border-b border-border pb-3">
@@ -230,9 +286,7 @@ export default function VideoDetailsPage() {
                     <HardDrive className="w-3.5 h-3.5 text-muted-foreground/60" />
                     <span>File Size</span>
                   </div>
-                  <span className="font-bold text-white font-mono">
-                    {isCompleted ? "18.4 MB" : "Not compiled"}
-                  </span>
+                  <span className="font-bold text-white font-mono">{fileSizeStr}</span>
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-muted-foreground pb-1">

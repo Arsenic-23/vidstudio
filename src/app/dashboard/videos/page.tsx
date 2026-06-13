@@ -81,7 +81,7 @@ export default function VideosPage() {
         </div>
       ) : videos.length === 0 ? (
         <Card className="glass-panel border-dashed py-14 relative overflow-hidden">
-          {/* Background image layer - clearly visible */}
+          {}
           <div 
             className="absolute inset-0 opacity-65 pointer-events-none"
             style={{
@@ -91,7 +91,7 @@ export default function VideosPage() {
               backgroundRepeat: "no-repeat",
             }}
           />
-          {/* Subtle gradient overlay to make text legible but keep image visible */}
+          {}
           <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/55 to-[#111116]/85 pointer-events-none" />
 
           <CardContent className="flex flex-col items-center justify-center text-center max-w-sm mx-auto relative z-10">
@@ -118,7 +118,7 @@ export default function VideosPage() {
               className="glass-card group overflow-hidden border border-border/50 hover:border-border/80 hover:bg-secondary/10 transition-all duration-200 cursor-pointer relative"
               onClick={() => window.location.href = `/videos/${video.id}`}
             >
-              {/* Background image layer - clearly visible and reactive */}
+              {}
               <div 
                 className="absolute inset-0 opacity-60 group-hover:opacity-85 transition-opacity duration-300 pointer-events-none"
                 style={{
@@ -128,7 +128,7 @@ export default function VideosPage() {
                   backgroundRepeat: "no-repeat",
                 }}
               />
-              {/* Gradient overlay for legibility */}
+              {}
               <div className="absolute inset-0 bg-gradient-to-b from-[#111116]/40 via-[#111116]/75 to-[#111116]/90 pointer-events-none" />
 
               <CardContent className="p-0 relative z-10">
@@ -144,11 +144,11 @@ export default function VideosPage() {
                       <Clapperboard className="w-5 h-5" />
                     </div>
                   )}
-                  {/* Duration Badge */}
+                  {}
                   <div className="absolute bottom-2 right-2 bg-black/75 backdrop-blur-md text-white text-[10px] font-mono px-2 py-0.5 rounded border border-white/10">
                     {formatDuration(video.duration)}
                   </div>
-                  {/* Play Hover Overlay */}
+                  {}
                   <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[1px]">
                     <div className="w-10 h-10 rounded-full bg-white/95 text-black flex items-center justify-center shadow-lg transform scale-90 group-hover:scale-100 transition-all duration-300">
                       <Play className="w-4 h-4 fill-current ml-0.5" />

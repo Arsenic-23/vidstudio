@@ -21,14 +21,14 @@ export async function POST(req: Request) {
       where: { email },
     });
 
-    // Always return success to prevent email enumeration
+    
     if (!user) {
       return NextResponse.json({ success: true });
     }
 
     const token = await generateResetToken(email);
 
-    // In production, send email with reset link
+    
     console.log(`Password reset token for ${email}: ${token}`);
 
     return NextResponse.json({ success: true });

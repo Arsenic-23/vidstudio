@@ -1,151 +1,165 @@
-# Studio - AI Video Production Platform
+# Vidstudio - Enterprise-Grade AI Video Production Platform
 
-## Deployment Documentation
+Vidstudio is a high-performance web application designed for automated, template-driven, and AI-assisted video editing and rendering. Built with Next.js, Prisma, and Remotion, the platform orchestrates complex audio synthesis, stock footage matching, multi-layer timelines, and remote headless rendering.
+
+The platform is designed around a **zero-fail architecture**: if any external AI or stock footage API times out or fails to authenticate, the engine seamlessly degrades to robust, deterministic local fallbacks without interrupting the video creation pipeline.
+
+---
+
+## 🚀 Quick Start
 
 ### Prerequisites
+- **Node.js** 18+
+- **PostgreSQL** 14+
+- **FFmpeg** (required on render workers)
+- **Google Chrome / Chromium** (required for Remotion rendering)
 
-- Node.js 18+ 
-- PostgreSQL 14+
-- FFmpeg (for render workers)
-- Chrome/Chromium (for Remotion rendering)
+### Local Development Setup
+1. **Install Dependencies:**
+   ```bash
+   npm install
+   ```
+2. **Configure Environment:**
+   ```bash
+   cp .env.example .env
+   # Edit .env with your database credentials and API keys
+   ```
+3. **Database Migration & Seeding:**
+   ```bash
+   npx prisma generate
+   npx prisma migrate dev
+   npx prisma db seed
+   ```
+4. **Launch Next.js App:**
+   ```bash
+   npm run dev
+   ```
+5. **Open Remotion Studio (Optional):**
+   ```bash
+   npm run remotion:studio
+   ```
 
-### Quick Start (Development)
+---
 
-```bash
-# Install dependencies
-npm install
+## 🏗 System Architecture & Pipelines
 
-# Set up environment
-cp .env.example .env
-# Edit .env with your database URL and API keys
-
-# Generate Prisma client
-npx prisma generate
-
-# Run migrations
-npx prisma migrate dev
-
-# Seed database with themes, voices, fonts
-npx prisma db seed
-
-# Start development server
-npm run dev
-```
-
-### Environment Variables
-
-See `.env.example` for all required variables:
-
-- `DATABASE_URL` - PostgreSQL connection string
-- `JWT_SECRET` - Secret for JWT tokens
-- `ANTHROPIC_API_KEY` - Claude AI for scene planning
-- `ELEVENLABS_API_KEY` - Voice narration
-- `YOUTUBE_API_KEY` - Asset search
-- `GOOGLE_CUSTOM_SEARCH_KEY` - Image search
-- `S3_*` - Storage configuration (Hetzner)
-
-### Architecture
+Vidstudio coordinates its workflows through a sequential pipeline, feeding state directly from one stage to the next.
 
 ```
-Traditional Video Flow:
-  Setup → Scene Planning → Narration → Footage Selection → Editor → Render MP4
-
-Avatar Video Flow:
-  Avatar Upload → Scene Planning → Narration → B-roll Selection → Editor → Render
++------------------+     +------------------+     +------------------+
+|  1. Script Gen   | --> | 2. Scene Planner | --> |   3. Narration   |
+| Ollama/Anthropic |     |  Text Segmenter  |     |   TTS Synthesis  |
++------------------+     +------------------+     +------------------+
+                                                                |
++------------------+     +------------------+                   v
+|  6. MP4 Render   | <-- |   5. Timeline    | <-- | 4. Asset Match   |
+| Remotion/FFmpeg  |     |   Layer Builder  |     |  Stock Scrapers  |
++------------------+     +------------------+     +------------------+
 ```
 
-### Modules
+### 1. Script Generation Pipeline
+- **API Entrypoint:** `POST /api/projects/generate-script`
+- **Behavior:** Accepts a prompt, tone, and duration preference. Queries the LLM cascade (Ollama `llama3` -> Anthropic `claude-3-opus`).
+- **Zero-Fail Fallback:** If LLMs are unconfigured or fail to respond, a deterministic text template matching the user's prompt is returned.
 
-1. **Authentication** - JWT sessions, signup/login/reset
-2. **Dashboard** - Project list, video list, render history
-3. **Setup Screen** - Theme, script, voice, background, estimation
-4. **Scene Planning** - AI-powered scene splitting with entity/location extraction
-5. **Narration** - ElevenLabs/Abhibots TTS with word-level timing
-6. **Visual Intelligence** - Multi-source asset search + AI generation fallback
-7. **Timeline Generator** - Automated timeline with 6 layer types
-8. **Remotion Editor** - Full video editor with 197 animation templates
-9. **Editor Features** - Undo/redo, snapping, shortcuts, export
-10. **Asset Libraries** - Fonts, music, SFX, stock footage
-11. **Avatar Mode** - Avatar video + B-roll overlay workflow
-12. **Render Infrastructure** - Queue system with Hetzner workers
-13. **Storage** - S3-compatible storage for all media
-14. **Database** - Full schema with all required tables
+### 2. Scene Planning & Segmentation Pipeline
+- **API Entrypoint:** `POST /api/projects/:id/plan`
+- **Behavior:** Tokenizes the script using a canonical token-matching regex. Segments tokens along sentence boundaries (`. ! ? …`) into contiguous, non-overlapping scene segments. It then queries the LLM to enrich each scene with `visualType`, `entities`, `locations`, `mood`, and stock search queries.
+- **Zero-Fail Fallback:** If the LLM fails, a regex-based heuristic analyzes the text structure (e.g., matching percents/numbers for `STAT_CARD`, quotes for `DOCUMENT`, dynamic verbs for `VIDEO`) to seed metadata.
 
-### Database Schema
+### 3. Narration & TTS Synthesis Pipeline
+- **API Entrypoint:** `POST /api/projects/:id/narrate`
+- **Behavior:** Submits the script to the configured TTS provider (ElevenLabs or Abhibots). Character-level alignments are parsed and mapped back onto the canonical script tokens using a monotonic alignment algorithm to ensure perfect synchronization.
+- **Zero-Fail Fallback:** If TTS is offline, the system generates a **silent PCM WAV** of equivalent length based on average reading speeds and aligns word boundaries.
 
-Tables: `users`, `sessions`, `password_resets`, `projects`, `themes`, `voices`, `scenes`, `assets`, `videos`, `timelines`, `templates`, `renders`, `render_jobs`, `music_tracks`, `sound_effects`, `fonts`
+### 4. Asset Selection & Visual Intelligence
+- **API Entrypoint:** `POST /api/projects/:id/footage`
+- **Behavior:** Queries stock platforms (Pexels, Pixabay, Vecteezy, Google Images, YouTube, or Google Veo) in parallel using the AI-generated search queries. A ranking engine scores assets from `0` to `115` based on text similarity, resolution, duration fitness, and exact keyword matches.
+- **Zero-Fail Fallback:** Low-scoring or missing assets are resolved via a keyless local stock library of categories (Tech, Office, Nature, City) or Picsum placeholders.
 
-### Render Workers (Hetzner)
+### 5. Timeline Generation Pipeline
+- **API Entrypoint:** `POST /api/projects/:id/timeline`
+- **Behavior:** Compiles all selected assets, word timings, and narration audio into a multi-layered JSON representation containing 6 standard layers:
+  1. **Layer 0 (Footage):** Video B-roll and images with overlapping transition crossfades.
+  2. **Layer 1 (Text Overlay):** Title overlays.
+  3. **Layer 2 (Captions):** Dynamic, word-synchronized caption blocks.
+  4. **Layer 3 (Transitions):** Dissolve, wipe, or slide animations applied onto clips.
+  5. **Layer 4 (Animations):** Sub-keyframes (like Ken Burns zoom) mapped directly to visual elements.
+  6. **Layer 5 (Audio):** Studio sound effects and background music beds.
 
-Deploy render workers on Hetzner dedicated servers:
+### 6. Video Rendering Pipeline
+- **API Entrypoint:** `POST /api/projects/:id/render`
+- **Behavior:** Triggers a headless browser build using Remotion.
+  - **Inline Mode:** Executes local Puppeteer rendering in a background process.
+  - **Dedicated Workers:** Dispatches the job to a queue handled by dedicated rendering servers (e.g. Hetzner workers running `scripts/render-worker.js`), which fetch absolute asset URLs, stitch them with FFmpeg, and upload the final `.mp4` to S3-compatible cloud storage.
 
-```bash
-# On render worker server
-npm install
-npx prisma generate
+---
 
-# Set environment variables
-export RENDER_WEBHOOK_SECRET=your-webhook-secret
-export DATABASE_URL=postgresql://...
-
-# Start worker
-node scripts/render-worker.js
-```
-
-### Production Deployment
-
-1. Set up PostgreSQL database
-2. Configure all environment variables
-3. Run `npx prisma migrate deploy`
-4. Run `npx prisma db seed`
-5. Build: `npm run build`
-6. Start: `npm start`
-
-### API Endpoints
+## 💾 Database Schema Overview
 
 ```
-Auth:
-  POST /api/auth/register
-  POST /api/auth/login
-  POST /api/auth/logout
-  POST /api/auth/reset
-  GET  /api/auth/session
-
-Projects:
-  GET    /api/projects
-  POST   /api/projects
-  GET    /api/projects/:id
-  PATCH  /api/projects/:id
-  DELETE /api/projects/:id
-
-Pipeline:
-  POST /api/projects/:id/plan      (Scene Planning)
-  POST /api/projects/:id/narrate   (Narration)
-  POST /api/projects/:id/footage   (Visual Intelligence)
-  POST /api/projects/:id/timeline  (Timeline Generation)
-  GET  /api/projects/:id/timeline
-  POST /api/projects/:id/render    (Queue Render)
-  GET  /api/projects/:id/render    (Render Status)
-
-Libraries:
-  GET /api/library/fonts
-  GET /api/library/music
-  GET /api/library/sfx
-  GET /api/library/stock
-
-Other:
-  GET  /api/themes
-  GET  /api/voices
-  GET  /api/videos
-  GET  /api/renders
-  POST /api/upload
-  POST /api/render/webhook
+User (id, email, passwordHash, credits)
+  |-- Session (id, token, expiresAt)
+  |-- Project (id, title, format, script)
+        |-- Scene (id, sceneNumber, visualType, entities, locations)
+              |-- Asset (id, type, source, url, relevanceScore)
+        |-- Timeline (id, data, duration, fps, width, height)
+        |-- Render (id, status, progress, outputUrl, error)
+              |-- RenderJob (id, priority, attempts, payload)
 ```
 
-### Acceptance Criteria
+- **Core Assets Library:** Preloaded via the database seed script:
+  - `Theme`: Global color tokens and Google Fonts configurations.
+  - `Voice`: ElevenLabs/Abhibots identifier mapping.
+  - `MusicTrack` & `SoundEffect`: URLs, BPM, and tags for timeline matching.
 
-- [x] Milestone 1: Setup screen + cost estimation
-- [x] Milestone 2: Scene planning + narration sync
-- [x] Milestone 3: Visual matching + AI fallback
-- [x] Milestone 4: Remotion editor + all 6 layers
-- [x] Milestone 5: MP4 rendering + queue system
+---
+
+## ⚙️ Environment Variables
+
+Copy the `.env.example` file to `.env` and configure:
+
+```env
+# Database
+DATABASE_URL="postgresql://user:pass@host:5432/dbname"
+
+# LLM (Cascade Routing)
+OLLAMA_URL="http://localhost:11434"
+OLLAMA_MODEL="llama3"
+ANTHROPIC_API_KEY="your-api-key"
+ANTHROPIC_BASE_URL="https://api.anthropic.com"
+ANTHROPIC_MODEL="claude-3-5-sonnet"
+
+# Narration (Speech Synthesizers)
+ELEVENLABS_API_KEY="your-api-key"
+ABHIBOTS_API_KEY="your-api-key"
+
+# Visuals (Stock API Keys)
+PEXELS_API_KEY="your-api-key"
+PIXABAY_API_KEY="your-api-key"
+VECTEEZY_API_KEY="your-api-key"
+YOUTUBE_API_KEY="your-api-key"
+GOOGLE_CUSTOM_SEARCH_KEY="your-api-key"
+GOOGLE_SEARCH_ENGINE_ID="your-cx-id"
+
+# Storage & Rendering
+S3_ENDPOINT="https://s3.yourprovider.com"
+S3_BUCKET="your-bucket-name"
+S3_ACCESS_KEY="access-key"
+S3_SECRET_KEY="secret-key"
+RENDER_WORKER_URL="http://render-worker-ip:3001"
+RENDER_INLINE="true"
+```
+
+---
+
+## 🛠️ Codebase Tour
+
+### Key Directories
+- [`/src/app`](file:///Users/utkarsh/dev/vidrush/src/app): Next.js routing structure containing `/api` pipelines and client-side view pages.
+- [`/src/lib/planning`](file:///Users/utkarsh/dev/vidrush/src/lib/planning): Scene segmentation rules and AI enrichment heuristics.
+- [`/src/lib/narration`](file:///Users/utkarsh/dev/vidrush/src/lib/narration): Text-to-speech engine and word-level character alignment logic.
+- [`/src/lib/footage`](file:///Users/utkarsh/dev/vidrush/src/lib/footage): Search providers and scoring criteria for visual assets.
+- [`/src/lib/timeline`](file:///Users/utkarsh/dev/vidrush/src/lib/timeline): Timeline compilation building 6 layered tracks from scenes and narration files.
+- [`/src/components/remotion`](file:///Users/utkarsh/dev/vidrush/src/components/remotion): Remotion composition player and 197 custom animation templates.
+- [`/scripts/render-worker.ts`](file:///Users/utkarsh/dev/vidrush/scripts/render-worker.ts): Executable worker script designed to run headless video compilation on remote dedicated rendering instances.

@@ -114,7 +114,7 @@ export default function DashboardPage() {
     }
   };
 
-  // Stats summaries
+  
   const stats = useMemo(() => {
     const total = projects.length;
     const completed = projects.filter((p) => p.status === "COMPLETED").length;
@@ -149,9 +149,9 @@ export default function DashboardPage() {
       animate="show"
       className="space-y-6 max-w-6xl mx-auto"
     >
-      {/* Hero Banner Section */}
+      {}
       <motion.div variants={itemVariants} className="relative rounded-xl overflow-hidden bg-[#0a0a0f] border border-border/50 p-6 md:p-8 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
-        {/* Background image layer - clearly visible */}
+        {}
         <div 
           className="absolute inset-0 opacity-55 pointer-events-none"
           style={{
@@ -161,7 +161,7 @@ export default function DashboardPage() {
             backgroundRepeat: "no-repeat",
           }}
         />
-        {/* Horizontal gradient overlay for readability (darker on left where text is, fading to show image on right) */}
+        {}
         <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-[#0a0a0f]/20 pointer-events-none" />
         
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_-20%,rgba(99,102,241,0.08),transparent_50%)] pointer-events-none" />
@@ -184,7 +184,7 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {/* Hero Mini Stats Bar */}
+        {}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-border/30 mt-8 pt-5">
           <div className="bg-[#0b0b0e]/60 backdrop-blur-md border border-border/40 hover:border-border/60 p-3.5 rounded-xl space-y-1 transition-all duration-200">
             <p className="text-[10px] text-muted-foreground/80 uppercase tracking-wider font-extrabold font-mono">Generated</p>
@@ -203,7 +203,7 @@ export default function DashboardPage() {
         </div>
       </motion.div>
 
-      {/* Statistics Grid */}
+      {}
       <motion.div variants={itemVariants} className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: "Total Projects", val: stats.total, icon: FolderOpen, desc: "Created drafts & renders", color: "text-blue-450" },
@@ -214,7 +214,7 @@ export default function DashboardPage() {
           const Icon = card.icon;
           return (
             <Card key={idx} className="glass-card group hover:border-border/60 hover:bg-secondary/15 transition-all duration-300 relative overflow-hidden hover:-translate-y-1 hover:shadow-[0_12px_24px_rgba(0,0,0,0.4)] hover:border-primary/20">
-              {/* Background image layer - clearly visible and reactive */}
+              {}
               <div 
                 className="absolute inset-0 opacity-40 group-hover:opacity-65 transition-opacity duration-300 pointer-events-none"
                 style={{
@@ -224,7 +224,7 @@ export default function DashboardPage() {
                   backgroundRepeat: "no-repeat",
                 }}
               />
-              {/* Gradient overlay for legibility */}
+              {}
               <div className="absolute inset-0 bg-gradient-to-b from-[#111116]/40 via-[#111116]/70 to-[#111116]/90 pointer-events-none" />
 
               <CardContent className="p-5 flex flex-col justify-between h-36 relative z-10">
@@ -244,7 +244,7 @@ export default function DashboardPage() {
         })}
       </motion.div>
 
-      {/* Projects Section */}
+      {}
       <motion.div variants={itemVariants} className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2 font-mono">
@@ -275,7 +275,7 @@ export default function DashboardPage() {
           </div>
         ) : projects.length === 0 ? (
           <Card className="glass-panel border-dashed py-14 relative overflow-hidden">
-            {/* Background image layer - clearly visible */}
+            {}
             <div 
               className="absolute inset-0 opacity-65 pointer-events-none"
               style={{
@@ -285,7 +285,7 @@ export default function DashboardPage() {
                 backgroundRepeat: "no-repeat",
               }}
             />
-            {/* Subtle gradient overlay to make text legible but keep image visible */}
+            {}
             <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/55 to-[#111116]/85 pointer-events-none" />
 
             <CardContent className="flex flex-col items-center justify-center text-center max-w-sm mx-auto relative z-10">

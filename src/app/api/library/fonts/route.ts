@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 
-/**
- * Asset Library API - Fonts
- */
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);

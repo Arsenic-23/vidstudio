@@ -20,12 +20,12 @@ export default function SettingsPage() {
   const { user, setUser } = useAuthStore();
   const [activeTab, setActiveTab] = useState("profile");
   
-  // Profile Form States
+  
   const [profileName, setProfileName] = useState(user?.name || "");
   const [profileMessage, setProfileMessage] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
   
-  // API Keys States
+  
   const [elevenLabsKey, setElevenLabsKey] = useState("");
   const [openAIKey, setOpenAIKey] = useState("");
   const [renderNodeUrl, setRenderNodeUrl] = useState("https://render.studio.hetzner.internal");
@@ -33,14 +33,14 @@ export default function SettingsPage() {
   const [showOpenAIKey, setShowOpenAIKey] = useState(false);
   const [apiKeysMessage, setApiKeysMessage] = useState("");
 
-  // Hydrate form once user is loaded
+  
   useEffect(() => {
     if (user?.name) {
       setProfileName(user.name);
     }
   }, [user]);
 
-  // Load API Keys from LocalStorage (Simulated Secure Storage)
+  
   useEffect(() => {
     const elKey = localStorage.getItem("studio_elevenlabs_key") || "";
     const oaiKey = localStorage.getItem("studio_openai_key") || "";
@@ -82,7 +82,7 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
-      {/* Title Header */}
+      {}
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-center text-primary shadow-sm">
           <Settings className="w-5 h-5" />
@@ -94,7 +94,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-start">
-        {/* Left Side Tabs */}
+        {}
         <div className="md:col-span-1 flex flex-row md:flex-col gap-1.5 overflow-x-auto md:overflow-x-visible pb-2 md:pb-0 border-b border-border/40 md:border-b-0">
           {[
             { id: "profile", label: "Profile", icon: User },
@@ -120,7 +120,7 @@ export default function SettingsPage() {
           })}
         </div>
 
-        {/* Right Tab Content Viewports */}
+        {}
         <div className="md:col-span-3 space-y-6">
           {activeTab === "profile" && (
             <Card className="bg-card/30 border border-border/40 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.3)]">
@@ -288,7 +288,7 @@ export default function SettingsPage() {
 
           {activeTab === "billing" && (
             <>
-              {/* Credit Status Card */}
+              {}
               <div className="p-5 rounded-xl bg-amber-500/5 border border-amber-500/15 text-amber-400 relative overflow-hidden shadow-sm">
                 <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-xl pointer-events-none" />
                 <div className="flex items-center justify-between gap-4">
@@ -303,7 +303,7 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* Subscription Details */}
+              {}
               <Card className="bg-card/30 border border-border/40 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.3)]">
                 <div className="p-6 space-y-4">
                   <div>
@@ -334,7 +334,7 @@ export default function SettingsPage() {
                 </div>
               </Card>
 
-              {/* Invoices List */}
+              {}
               <Card className="bg-card/30 border border-border/40 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.3)]">
                 <div className="p-6 space-y-4">
                   <div>

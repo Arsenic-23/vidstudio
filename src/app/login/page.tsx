@@ -49,7 +49,7 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen flex items-center justify-center bg-[#050505] overflow-hidden p-4 sm:p-8">
-      {/* Dynamic Background */}
+      {}
       <div className="absolute inset-0 z-0">
         <Image
           src="/background_creation.jpeg"
@@ -67,7 +67,7 @@ export default function LoginPage() {
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
         className="w-full max-w-5xl relative z-10 flex flex-col lg:flex-row rounded-[24px] sm:rounded-[32px] overflow-hidden border border-white/[0.06] bg-black/40 backdrop-blur-3xl shadow-2xl min-h-[650px]"
       >
-        {/* Left Side: Branding & Visuals */}
+        {}
         <div className="hidden lg:flex flex-col justify-between w-[55%] p-14 relative overflow-hidden bg-gradient-to-br from-white/[0.02] to-transparent border-r border-white/[0.04]">
           <div className="absolute -top-40 -left-40 w-96 h-96 bg-violet-500/10 rounded-full blur-[120px] pointer-events-none" />
           <div className="absolute bottom-0 right-0 w-96 h-96 bg-zinc-500/10 rounded-full blur-[120px] pointer-events-none" />
@@ -122,7 +122,7 @@ export default function LoginPage() {
           </motion.div>
         </div>
 
-        {/* Right Side: Form */}
+        {}
         <div className="w-full lg:w-[45%] p-8 sm:p-12 flex flex-col justify-center relative bg-[#0a0a0a]/80">
           <div className="w-full max-w-sm mx-auto relative z-10">
             <div className="mb-8 lg:mb-10 text-center lg:text-left">

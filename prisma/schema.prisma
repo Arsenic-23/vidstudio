@@ -21,12 +21,40 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  sessions Session[]
-  projects Project[]
-  renders  Render[]
-  videos   Video[]
+  sessions      Session[]
+  projects      Project[]
+  renders       Render[]
+  videos        Video[]
+  notifications Notification[]
+  creditTxns    CreditTransaction[]
 
   @@map("users")
+}
+
+// ============ CREDITS / BILLING ============
+
+enum CreditTxnType {
+  DEBIT
+  CREDIT
+  REFUND
+}
+
+model CreditTransaction {
+  id             String        @id @default(cuid())
+  userId         String
+  amount         Int // positive = added, negative = spent
+  type           CreditTxnType
+  reason         String // e.g. "project.create", "render", "narration"
+  projectId      String?
+  balanceAfter   Int
+  idempotencyKey String?       @unique
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("credit_transactions")
 }
 
 model Session {
@@ -56,6 +84,7 @@ model PasswordReset {
 enum ProjectFormat {
   TRADITIONAL
   AVATAR
+  VEO
 }
 
 enum ProjectStatus {
@@ -188,6 +217,8 @@ enum AssetSource {
   ENVATO
   VECTEEZY
   GOOGLE_IMAGES
+  PEXELS
+  PIXABAY
   AI_GENERATED
   USER_UPLOAD
   STOCK
@@ -297,6 +328,11 @@ model Render {
   status      RenderStatus @default(PENDING)
   progress    Int          @default(0)
   outputUrl   String?
+  fileSize    Int? // bytes of the final MP4
+  duration    Float? // seconds
+  width       Int?
+  height      Int?
+  fps         Int?
   error       String?
   startedAt   DateTime?
   completedAt DateTime?
@@ -372,4 +408,20 @@ model Font {
   createdAt DateTime @default(now())
 
   @@map("fonts")
+}
+
+// ============ NOTIFICATIONS ============
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("info") // e.g. "info", "success", "warning"
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
 }

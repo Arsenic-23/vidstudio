@@ -1,8 +1,4 @@
-/**
- * Animation Templates Library
- * 197 animation templates as required by the contract
- * Organized by category: entrances, exits, emphasis, motion paths, text, backgrounds
- */
+
 
 export interface AnimationTemplate {
   id: string;
@@ -15,11 +11,11 @@ export interface AnimationTemplate {
 }
 
 export interface AnimationKeyframe {
-  time: number; // 0-1 progress
+  time: number; 
   properties: Record<string, number | string>;
 }
 
-// Template categories
+
 const CATEGORIES = {
   ENTRANCE: "entrance",
   EXIT: "exit",
@@ -38,7 +34,7 @@ function generateEntranceTemplates(): AnimationTemplate[] {
 
   let id = 1;
 
-  // Slide entrances from all directions
+  
   for (const dir of directions) {
     entrances.push({
       id: `entrance-slide-${dir}-${id++}`,
@@ -54,7 +50,7 @@ function generateEntranceTemplates(): AnimationTemplate[] {
     });
   }
 
-  // Fade entrances
+  
   entrances.push({
     id: `entrance-fade-${id++}`,
     name: "Fade In",
@@ -94,7 +90,7 @@ function generateEntranceTemplates(): AnimationTemplate[] {
     ],
   });
 
-  // Zoom entrances
+  
   for (const scale of [0, 0.5, 1.5, 2]) {
     entrances.push({
       id: `entrance-zoom-${scale}-${id++}`,
@@ -110,7 +106,7 @@ function generateEntranceTemplates(): AnimationTemplate[] {
     });
   }
 
-  // Bounce entrances
+  
   entrances.push({
     id: `entrance-bounce-${id++}`,
     name: "Bounce In",
@@ -142,7 +138,7 @@ function generateEntranceTemplates(): AnimationTemplate[] {
     });
   }
 
-  // Flip entrances
+  
   entrances.push({
     id: `entrance-flip-x-${id++}`,
     name: "Flip In X",
@@ -169,7 +165,7 @@ function generateEntranceTemplates(): AnimationTemplate[] {
     ],
   });
 
-  // Rotate entrances
+  
   for (const degrees of [90, 180, 270, 360]) {
     entrances.push({
       id: `entrance-rotate-${degrees}-${id++}`,
@@ -193,7 +189,7 @@ function generateExitTemplates(): AnimationTemplate[] {
   const directions = ["left", "right", "top", "bottom"];
   let id = 100;
 
-  // Slide exits
+  
   for (const dir of directions) {
     exits.push({
       id: `exit-slide-${dir}-${id++}`,
@@ -209,7 +205,7 @@ function generateExitTemplates(): AnimationTemplate[] {
     });
   }
 
-  // Fade exits
+  
   exits.push({
     id: `exit-fade-${id++}`,
     name: "Fade Out",
@@ -236,7 +232,7 @@ function generateExitTemplates(): AnimationTemplate[] {
     ],
   });
 
-  // Zoom exits
+  
   exits.push({
     id: `exit-zoom-out-${id++}`,
     name: "Zoom Out",
@@ -263,7 +259,7 @@ function generateExitTemplates(): AnimationTemplate[] {
     ],
   });
 
-  // Bounce exits
+  
   for (const dir of directions) {
     exits.push({
       id: `exit-bounce-${dir}-${id++}`,
@@ -496,20 +492,20 @@ function generateOverlayTemplates(): AnimationTemplate[] {
   return overlays;
 }
 
-// Generate all 197 templates
+
 export function getAllAnimationTemplates(): AnimationTemplate[] {
   const all = [
-    ...generateEntranceTemplates(),     // ~30 templates
-    ...generateExitTemplates(),          // ~15 templates
-    ...generateEmphasisTemplates(),      // ~10 templates
-    ...generateMotionPathTemplates(),    // ~20 templates
-    ...generateTextTemplates(),          // ~40 templates
-    ...generateBackgroundTemplates(),    // ~30 templates
-    ...generateTransitionTemplates(),    // ~30 templates
-    ...generateOverlayTemplates(),       // ~30 templates
+    ...generateEntranceTemplates(),     
+    ...generateExitTemplates(),          
+    ...generateEmphasisTemplates(),      
+    ...generateMotionPathTemplates(),    
+    ...generateTextTemplates(),          
+    ...generateBackgroundTemplates(),    
+    ...generateTransitionTemplates(),    
+    ...generateOverlayTemplates(),       
   ];
 
-  return all.slice(0, 197); // Ensure exactly 197
+  return all.slice(0, 197); 
 }
 
 export function getTemplatesByCategory(category: string): AnimationTemplate[] {

@@ -7,10 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-/**
- * Avatar Mode (Module 11)
- * Flow: Upload Avatar → Generate Narration → Build Timeline → Overlay B-roll → Render
- */
+
 
 export default function AvatarModePage() {
   const router = useRouter();
@@ -40,7 +37,7 @@ export default function AvatarModePage() {
     setIsSubmitting(true);
 
     try {
-      // First, upload avatar
+      
       const formData = new FormData();
       formData.append("file", avatarFile);
       formData.append("type", "avatar");
@@ -56,7 +53,7 @@ export default function AvatarModePage() {
         avatarUrl = uploadData.url;
       }
 
-      // Create avatar project
+      
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -99,7 +96,7 @@ export default function AvatarModePage() {
             </div>
           )}
 
-          {/* Avatar Upload */}
+          {}
           <Card>
             <CardHeader>
               <CardTitle>Upload Avatar Video</CardTitle>
@@ -140,7 +137,7 @@ export default function AvatarModePage() {
             </CardContent>
           </Card>
 
-          {/* Title */}
+          {}
           <Card>
             <CardHeader>
               <CardTitle>Title</CardTitle>
@@ -154,7 +151,7 @@ export default function AvatarModePage() {
             </CardContent>
           </Card>
 
-          {/* Script */}
+          {}
           <Card>
             <CardHeader>
               <CardTitle>Script</CardTitle>
@@ -169,7 +166,7 @@ export default function AvatarModePage() {
             </CardContent>
           </Card>
 
-          {/* Voice Selection */}
+          {}
           <Card>
             <CardHeader>
               <CardTitle>Voice (optional - uses avatar audio if not selected)</CardTitle>
@@ -199,7 +196,7 @@ export default function AvatarModePage() {
             </CardContent>
           </Card>
 
-          {/* Info about Avatar flow */}
+          {}
           <Card className="bg-purple-50 border-purple-200">
             <CardContent className="p-4">
               <div className="flex items-start gap-3">
@@ -219,7 +216,7 @@ export default function AvatarModePage() {
             </CardContent>
           </Card>
 
-          {/* Submit */}
+          {}
           <div className="flex gap-3">
             <Button onClick={handleSubmit} disabled={isSubmitting} className="flex-1">
               {isSubmitting ? "Creating..." : "Continue to Scene Planning"}

@@ -23,7 +23,7 @@ export default function RenderPage() {
   const [render, setRender] = useState<RenderInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [queuePosition, setQueuePosition] = useState(1);
-  const [eta, setEta] = useState(120); // 2 minutes default mock
+  const [eta, setEta] = useState(120); 
 
   useEffect(() => {
     async function fetchRender() {
@@ -35,7 +35,7 @@ export default function RenderPage() {
           if (latest) {
             setRender(latest);
             
-            // Adjust mock stats
+            
             if (latest.status === "RENDERING") {
               setEta(Math.max(10, Math.round((100 - latest.progress) * 1.5)));
               setQueuePosition(0);
@@ -44,7 +44,7 @@ export default function RenderPage() {
               setEta(180);
             }
 
-            // Redirect automatically to details page on completed
+            
             if (latest.status === "COMPLETED") {
               router.push(`/videos/${projectId}`);
             }
@@ -58,7 +58,7 @@ export default function RenderPage() {
     }
     fetchRender();
 
-    // Poll status updates every 2.5 seconds
+    
     const interval = setInterval(fetchRender, 2500);
     return () => clearInterval(interval);
   }, [projectId, router]);
@@ -112,7 +112,7 @@ export default function RenderPage() {
 
   return (
     <div className="relative min-h-screen flex items-center justify-center bg-background overflow-hidden p-6 font-sans">
-      {/* Animated BG blobs */}
+      {}
       <div className="absolute inset-0 z-0">
         <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-primary/10 blur-[120px] animate-pulse" />
         <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-primary/5 blur-[120px] animate-pulse" />
@@ -127,9 +127,9 @@ export default function RenderPage() {
           <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/35 to-transparent" />
           
           <CardContent className="p-6 md:p-8 space-y-8 flex flex-col items-center text-center">
-            {/* Spinning Render Node Graphic */}
+            {}
             <div className="relative flex items-center justify-center w-36 h-36 mt-4">
-              {/* Spinning outer rings */}
+              {}
               <div className="absolute inset-0 rounded-full border border-border" />
               <motion.div
                 className="absolute inset-1 rounded-full border border-dashed border-primary/20"
@@ -142,7 +142,7 @@ export default function RenderPage() {
                 transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
               />
               
-              {/* Inner core display */}
+              {}
               <div className="w-24 h-24 rounded-full bg-background border border-border flex flex-col items-center justify-center relative shadow-inner">
                 {render?.status === "FAILED" ? (
                   <AlertCircle className="w-8 h-8 text-destructive" />
@@ -167,7 +167,7 @@ export default function RenderPage() {
               <p className="text-muted-foreground/80 text-xs leading-normal">{details.desc}</p>
             </div>
 
-            {/* Render queue analytics */}
+            {}
             {render?.status !== "FAILED" && (
               <div className="w-full grid grid-cols-2 gap-4 bg-secondary/25 border border-border p-4 rounded-xl text-left">
                 <div className="space-y-1">
@@ -191,7 +191,7 @@ export default function RenderPage() {
               </div>
             )}
 
-            {/* Error panel */}
+            {}
             {render?.status === "FAILED" && (
               <div className="w-full flex gap-3 mt-4">
                 <Button onClick={handleRestartRender} className="flex-1 gap-2 h-11">

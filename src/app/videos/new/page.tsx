@@ -63,7 +63,7 @@ interface Background {
   value: string;
 }
 
-/* ─── Animation variants ─── */
+
 const sectionVariant = {
   hidden: { opacity: 0, y: 28, filter: "blur(4px)" },
   show: (i: number) => ({
@@ -96,7 +96,7 @@ export default function NewVideoPage() {
   const [background, setBackground] = useState<Background>({ type: "gradient", value: "linear-gradient(135deg, #180c2e 0%, #08080c 100%)" });
   const [aspectRatio, setAspectRatio] = useState<"16:9" | "9:16">("16:9");
   
-  // Advanced Canvas Variables
+  
   const [captionStyle, setCaptionStyle] = useState<"sleek" | "outline" | "zoom" | "tiktok">("sleek");
   const [transitionStyle, setTransitionStyle] = useState<"none" | "crossfade" | "slide" | "zoom" | "grid">("crossfade");
   const [overlayStyle, setOverlayStyle] = useState<"none" | "film-grain" | "vignette" | "light-leak">("none");
@@ -117,6 +117,46 @@ export default function NewVideoPage() {
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [audio, setAudio] = useState<HTMLAudioElement | null>(null);
 
+  
+  const [showAiWriter, setShowAiWriter] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiTone, setAiTone] = useState("informative");
+  const [aiLength, setAiLength] = useState("medium");
+  const [isGeneratingScript, setIsGeneratingScript] = useState(false);
+  const [aiWriterError, setAiWriterError] = useState("");
+
+  const handleGenerateScript = async () => {
+    if (!aiPrompt.trim()) {
+      setAiWriterError("Please provide a topic or prompt");
+      return;
+    }
+    setAiWriterError("");
+    setIsGeneratingScript(true);
+    try {
+      const res = await fetch("/api/projects/generate-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: aiPrompt,
+          tone: aiTone,
+          length: aiLength,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.script) {
+        setScript(data.script);
+        setShowAiWriter(false);
+        setAiPrompt("");
+      } else {
+        setAiWriterError(data.error || "Failed to generate script");
+      }
+    } catch (err) {
+      setAiWriterError("An error occurred during generation");
+    } finally {
+      setIsGeneratingScript(false);
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (audio) {
@@ -125,7 +165,7 @@ export default function NewVideoPage() {
     };
   }, [audio]);
 
-  // Load themes and voices
+  
   useEffect(() => {
     async function loadData() {
       try {
@@ -200,10 +240,21 @@ export default function NewVideoPage() {
         audio.pause();
         audio.currentTime = 0;
       }
+      
+      const voiceObj = voices.find(v => v.id === voiceId);
       let src = "";
-      if (voiceId.includes("daniel")) src = "/audio/voices/daniel.mp3";
-      else if (voiceId.includes("marcus")) src = "/audio/voices/marcus.mp3";
-      else if (voiceId.includes("abi")) src = "/audio/voices/abi.mp3";
+      if (voiceObj && voiceObj.previewUrl) {
+        src = voiceObj.previewUrl;
+      } else {
+        if (voiceId.includes("daniel")) src = "/audio/voices/daniel.mp3";
+        else if (voiceId.includes("marcus")) src = "/audio/voices/marcus.mp3";
+        else if (voiceId.includes("abi")) src = "/audio/voices/abi.mp3";
+      }
+      
+      if (!src) {
+        console.warn("No audio preview available for voice", voiceId);
+        return;
+      }
       
       const realAudio = new Audio(src);
       realAudio.onended = () => {
@@ -287,10 +338,10 @@ export default function NewVideoPage() {
     }
   };
 
-  /* ─── Render ─── */
+  
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col font-sans antialiased relative overflow-hidden">
-      {/* ─── Inline keyframes ─── */}
+      {}
       <style>{`
         @keyframes border-spin {
           0% { transform: translate3d(-50%, -50%, 0) rotate(0deg); }
@@ -486,14 +537,14 @@ export default function NewVideoPage() {
         }
       `}</style>
 
-      {/* ─── Ambient Background Orbs ─── */}
+      {}
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
         <div className="orb-1 absolute -top-[15%] -left-[10%] w-[55%] h-[55%] rounded-full bg-indigo-600/[0.06] blur-[120px]" />
         <div className="orb-2 absolute -bottom-[20%] -right-[15%] w-[60%] h-[60%] rounded-full bg-violet-500/[0.04] blur-[140px]" />
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[40%] h-[40%] rounded-full bg-primary/[0.02] blur-[100px]" />
       </div>
 
-      {/* ─── Header ─── */}
+      {}
       <header className="sticky top-0 z-30 flex items-center justify-between h-14 px-6 border-b border-border/40 bg-background/60 backdrop-blur-xl">
         <div className="flex items-center gap-4">
           <Link href="/dashboard" className="p-2 -ml-2 text-muted-foreground hover:text-foreground rounded-lg border border-transparent hover:border-border/50 hover:bg-secondary/40 transition-all duration-200">
@@ -515,11 +566,11 @@ export default function NewVideoPage() {
         </div>
       </header>
 
-      {/* ─── Main Content ─── */}
+      {}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8 relative z-10 items-start">
-        {/* ═══ Left Form ═══ */}
+        {}
         <div className="lg:col-span-2 space-y-10 pb-16">
-          {/* Page heading */}
+          {}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -543,7 +594,7 @@ export default function NewVideoPage() {
             </motion.div>
           )}
 
-          {/* ─── Section 1: Format ─── */}
+          {}
           <motion.div custom={1} variants={sectionVariant} initial="hidden" animate="show" className="space-y-4">
             <h3 className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest flex items-center gap-2 font-mono">
               <Layers className="w-3.5 h-3.5 text-muted-foreground/40" />
@@ -572,7 +623,7 @@ export default function NewVideoPage() {
                       Selected ? `selected border-transparent shadow-lg ${c.shadow}` : "border-white/[0.08] hover:border-white/[0.15] bg-card/20"
                     }`}
                   >
-                    {/* Background Image Layer */}
+                    {}
                     <div 
                       className={`absolute inset-0 z-0 transition-opacity duration-500 mix-blend-overlay ${Selected ? 'opacity-40' : 'opacity-20 group-hover:opacity-30'}`}
                       style={{ 
@@ -583,19 +634,19 @@ export default function NewVideoPage() {
                       }} 
                     />
                     
-                    {/* Gradient Fill for Selection */}
+                    {}
                     <div 
                       className={`absolute inset-0 z-0 transition-opacity duration-300 ${Selected ? 'opacity-100' : 'opacity-0'}`}
                       style={{ background: c.bgFill }}
                     />
                     
-                    {/* Active Border Overlay */}
+                    {}
                     <div 
                       className={`absolute inset-0 z-0 rounded-2xl border transition-opacity duration-300 pointer-events-none ${Selected ? 'opacity-100' : 'opacity-0'}`}
                       style={{ borderColor: c.glowRef }}
                     />
 
-                    {/* Revolving Light Border Overlay */}
+                    {}
                     <div className={`absolute inset-0 z-20 pointer-events-none rounded-2xl overflow-hidden transition-all duration-500 ease-out ${Selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} style={{ transform: 'translateZ(0)' }}>
                       <div className="revolving-border-mask">
                         <div 
@@ -607,19 +658,19 @@ export default function NewVideoPage() {
                       </div>
                     </div>
 
-                    {/* Top Accent Line */}
+                    {}
                     <div 
                       className={`absolute top-0 left-4 right-4 h-[1.5px] rounded-full z-10 transition-opacity duration-300 pointer-events-none ${Selected ? 'opacity-100' : 'opacity-0'}`}
                       style={{ background: c.lineFill }}
                     />
 
-                    {/* Ambient Glow */}
+                    {}
                     <div className={`absolute -top-16 -right-16 w-36 h-36 rounded-full blur-3xl pointer-events-none transition-opacity duration-500 ${
                       Selected ? "opacity-30" : "opacity-0 group-hover:opacity-10"
                     }`} style={{ background: fmt.glowColor === "indigo" ? "#6366f1" : fmt.glowColor === "amber" ? "#f59e0b" : "#ec4899" }} />
 
                     <div className="flex items-start justify-between w-full relative z-10">
-                      {/* Gradient Icon */}
+                      {}
                       <div className={`p-2.5 rounded-xl bg-gradient-to-br ${fmt.iconGradient} text-white shadow-lg ${c.shadow} transition-all duration-300 ${
                         Selected ? "scale-105" : "opacity-75 group-hover:opacity-100 group-hover:scale-105 group-hover:-translate-y-1"
                       }`}>
@@ -635,7 +686,7 @@ export default function NewVideoPage() {
                       <p className={`text-[12px] mt-1.5 leading-relaxed transition-colors duration-300 ${Selected ? 'text-white/80' : 'text-muted-foreground/70 group-hover:text-muted-foreground/90'}`}>{fmt.desc}</p>
                     </div>
 
-                    {/* Smoothly animated selection tick overlay */}
+                    {}
                     <div 
                       className={`absolute bottom-4 right-4 w-5 h-5 rounded-full flex items-center justify-center shadow-lg z-10 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${c.check} ${
                         Selected ? "scale-100 opacity-100" : "scale-0 opacity-0 pointer-events-none"
@@ -669,7 +720,7 @@ export default function NewVideoPage() {
             </AnimatePresence>
           </motion.div>
 
-          {/* ─── Section 2: Style Templates ─── */}
+          {}
           <motion.div custom={2} variants={sectionVariant} initial="hidden" animate="show" className="space-y-4">
             <h3 className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest flex items-center gap-2 font-mono">
               <Palette className="w-3.5 h-3.5 text-muted-foreground/40" />
@@ -702,7 +753,7 @@ export default function NewVideoPage() {
                         : "border-white/[0.05] hover:border-white/[0.12]"
                     }`}
                   >
-                    {/* Revolving Light Border Overlay */}
+                    {}
                     <div className={`absolute inset-0 z-20 pointer-events-none rounded-2xl overflow-hidden transition-opacity duration-500 ease-out ${Selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} style={{ transform: 'translateZ(0)', willChange: 'opacity' }}>
                       <div className="revolving-border-mask">
                         <div 
@@ -715,21 +766,21 @@ export default function NewVideoPage() {
                     </div>
 
                     <div className="space-y-3.5 w-full">
-                      {/* Theme Preview Card */}
+                      {}
                       <div
                         className={`aspect-video border border-white/[0.06] rounded-xl flex flex-col justify-between p-2.5 relative shadow-inner overflow-hidden ${
                           slug === "archive" ? "sepia-[0.25]" : ""
                         }`}
                         style={{ background: slug === "archive" ? "#1e1812" : slug === "clean" ? "#0f1624" : "#220e0a" }}
                       >
-                        {/* Subtle noise scanline effect for vintage archive */}
+                        {}
                         {slug === "archive" && (
                           <div className={`film-noise-overlay absolute inset-0 pointer-events-none mix-blend-overlay opacity-15 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjQiPgo8cmVjdCB3aWR0aD0iNCIgaGVpZ2h0PSI0IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii4xNSIvPgo8L3N2Zz4=')] ${
                             Selected ? "film-noise-active" : ""
                           }`} />
                         )}
 
-                        {/* Advanced Ambient Glow Overlay */}
+                        {}
                         <div 
                           className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" 
                           style={{
@@ -741,7 +792,7 @@ export default function NewVideoPage() {
                           }}
                         />
 
-                        {/* Subtle gradient overlay */}
+                        {}
                         <div className="absolute inset-0 bg-gradient-to-br from-white/[0.03] to-transparent pointer-events-none" />
 
                         <div className="flex justify-between items-start relative z-10">
@@ -754,7 +805,7 @@ export default function NewVideoPage() {
                           </span>
                         </div>
                         
-                        {/* Mock subtitle preview */}
+                        {}
                         <div className="my-1 text-center relative z-10 overflow-hidden px-2">
                           <p style={{
                             fontFamily: slug === "archive" ? "Georgia, serif" : slug === "bold" ? "Impact, sans-serif" : "inherit",
@@ -767,7 +818,7 @@ export default function NewVideoPage() {
                           </p>
                         </div>
 
-                        {/* Simulated timeline tracks with animated playhead */}
+                        {}
                         <div className="w-full space-y-1 relative z-10 bg-black/50 p-1.5 rounded-lg border border-white/[0.04]">
                           <div className="h-1.5 bg-white/[0.06] rounded-full overflow-hidden relative shadow-inner">
                             <div className={`h-full rounded-full ${
@@ -817,7 +868,7 @@ export default function NewVideoPage() {
             </div>
           </motion.div>
 
-          {/* ─── Section 3: Script ─── */}
+          {}
           <motion.div custom={3} variants={sectionVariant} initial="hidden" animate="show" className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest flex items-center gap-2 font-mono">
@@ -868,10 +919,10 @@ export default function NewVideoPage() {
             </div>
 
             <div className="rounded-2xl border border-white/[0.06] bg-card/30 backdrop-blur-sm p-6 space-y-5 shadow-xl relative overflow-hidden">
-              {/* Sleek top ambient accent line */}
+              {}
               <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
 
-              {/* Title Field */}
+              {}
               <div className="space-y-2 group/input">
                 <div className="flex items-center justify-between">
                   <label className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-wider font-mono group-hover/input:text-muted-foreground/60 transition-colors duration-200">Project Title</label>
@@ -887,10 +938,20 @@ export default function NewVideoPage() {
                 </div>
               </div>
 
-              {/* Script Field */}
+              {}
               <div className="space-y-2 group/textarea">
                 <div className="flex items-center justify-between">
-                  <label className="block text-[10px] font-bold text-muted-foreground/40 uppercase tracking-wider font-mono group-hover/textarea:text-muted-foreground/60 transition-colors duration-200">Narration Script</label>
+                  <div className="flex items-center gap-3">
+                    <label className="block text-[10px] font-bold text-muted-foreground/40 uppercase tracking-wider font-mono group-hover/textarea:text-muted-foreground/60 transition-colors duration-200">Narration Script</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowAiWriter(!showAiWriter)}
+                      className="flex items-center gap-1.5 text-[9px] font-bold text-primary hover:text-primary-foreground hover:bg-primary/20 bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md transition-all cursor-pointer font-mono animate-pulse hover:animate-none"
+                    >
+                      <Sparkles className="w-2.5 h-2.5" />
+                      <span>Write with AI</span>
+                    </button>
+                  </div>
                   <div className="flex items-center gap-2 text-[9px] font-mono text-muted-foreground/40 bg-white/[0.02] border border-white/[0.04] px-2 py-0.5 rounded-md">
                     <span>{estimation.charCount} chars</span>
                     <span className="opacity-30">•</span>
@@ -903,6 +964,109 @@ export default function NewVideoPage() {
                     )}
                   </div>
                 </div>
+
+                <AnimatePresence>
+                  {showAiWriter && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="p-4 bg-secondary/5 border border-border/40 rounded-xl space-y-4 shadow-sm relative overflow-hidden my-1">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full blur-xl pointer-events-none" />
+                        
+                        <div className="space-y-1.5">
+                          <label className="block text-[9px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">Topic / Prompt</label>
+                          <input
+                            type="text"
+                            value={aiPrompt}
+                            onChange={(e) => setAiPrompt(e.target.value)}
+                            disabled={isGeneratingScript}
+                            className="w-full bg-black/20 border border-border/40 hover:border-border/60 focus:border-primary/50 px-3.5 py-2 rounded-lg text-xs outline-none transition-all placeholder:text-muted-foreground/20 shadow-inner"
+                            placeholder="e.g., Explain the core concept of quantum gravity in a simple way"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <label className="block text-[9px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">Tone of Narration</label>
+                            <select
+                              value={aiTone}
+                              onChange={(e) => setAiTone(e.target.value)}
+                              disabled={isGeneratingScript}
+                              className="w-full bg-black/20 border border-border/40 px-3 py-2 rounded-lg text-xs outline-none text-muted-foreground focus:text-foreground cursor-pointer transition-colors shadow-inner"
+                            >
+                              <option value="informative">Informative / Educational</option>
+                              <option value="dramatic">Bold / Dramatic</option>
+                              <option value="cinematic">Cinematic Storytelling</option>
+                              <option value="energetic">Energetic / Fast-paced</option>
+                            </select>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-[9px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">Target Script Length</label>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {[
+                                { id: "short", label: "Short (~60w)" },
+                                { id: "medium", label: "Medium (~120w)" },
+                                { id: "long", label: "Long (~200w)" }
+                              ].map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={isGeneratingScript}
+                                  onClick={() => setAiLength(opt.id)}
+                                  className={`py-1.5 text-[9px] font-bold font-mono rounded-lg border transition-all cursor-pointer ${
+                                    aiLength === opt.id
+                                      ? "bg-primary/10 border-primary/30 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]"
+                                      : "bg-black/10 border-transparent text-muted-foreground hover:text-foreground hover:bg-black/20"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {aiWriterError && (
+                          <p className="text-[10px] font-semibold text-red-400">{aiWriterError}</p>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/20">
+                          <button
+                            type="button"
+                            disabled={isGeneratingScript}
+                            onClick={() => { setShowAiWriter(false); setAiPrompt(""); }}
+                            className="px-3 py-1.5 text-[10px] font-bold text-muted-foreground hover:text-foreground cursor-pointer transition-colors font-mono"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isGeneratingScript}
+                            onClick={handleGenerateScript}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-primary/95 text-primary-foreground font-bold text-[10px] rounded-lg shadow-md disabled:opacity-50 transition-all cursor-pointer font-mono"
+                          >
+                            {isGeneratingScript ? (
+                              <>
+                                <span className="w-2.5 h-2.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                                <span>Writing...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3 h-3" />
+                                <span>Generate Script</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 <div className="relative">
                   <textarea
                     placeholder="Paste or write your full script here. The engine splits this into scenes, synthesizes audio, and binds visual assets accordingly."
@@ -915,7 +1079,7 @@ export default function NewVideoPage() {
             </div>
           </motion.div>
 
-          {/* ─── Section 4: Voice ─── */}
+          {}
           <motion.div custom={4} variants={sectionVariant} initial="hidden" animate="show" className="space-y-4">
             <h3 className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest flex items-center gap-2 font-mono">
               <Volume2 className="w-3.5 h-3.5 text-muted-foreground/40" />
@@ -949,7 +1113,7 @@ export default function NewVideoPage() {
                         : "border-white/[0.05] hover:border-white/[0.12]"
                     }`}
                   >
-                    {/* Revolving Light Border Overlay */}
+                    {}
                     <div className={`absolute inset-0 z-20 pointer-events-none rounded-2xl overflow-hidden transition-opacity duration-500 ease-out ${Selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`} style={{ transform: 'translateZ(0)', willChange: 'opacity' }}>
                       <div className="revolving-border-mask">
                         <div 
@@ -988,7 +1152,7 @@ export default function NewVideoPage() {
                         </button>
                       </div>
                       
-                      {/* Audio waveform visualizer */}
+                      {}
                       <div 
                         className="h-8 flex items-end gap-[1.5px] bg-black/30 p-1.5 rounded-xl border border-white/[0.04] overflow-hidden relative"
                         style={{
@@ -1031,7 +1195,7 @@ export default function NewVideoPage() {
                         </p>
                       </div>
                     </div>
-                    {/* Smoothly animated selection tick overlay */}
+                    {}
                     <div
                       className={`absolute top-3 right-3 w-5 h-5 rounded-full bg-primary flex items-center justify-center shadow-lg shadow-primary/30 z-20 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
                         Selected ? "scale-100 opacity-100 rotate-0" : "scale-0 opacity-0 -rotate-45 pointer-events-none"
@@ -1045,7 +1209,7 @@ export default function NewVideoPage() {
             </div>
           </motion.div>
 
-          {/* ─── Section 5: Advanced Settings ─── */}
+          {}
           <motion.div custom={5} variants={sectionVariant} initial="hidden" animate="show" className="rounded-2xl border border-border/40 overflow-hidden bg-card/20 backdrop-blur-sm">
             <button
               type="button"
@@ -1079,7 +1243,7 @@ export default function NewVideoPage() {
                   className="overflow-hidden border-t border-border/30"
                 >
                   <div className="p-6 space-y-7 bg-black/15">
-                    {/* Caption + Transitions */}
+                    {}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-3">
                         <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider font-mono flex items-center gap-1.5">
@@ -1109,7 +1273,7 @@ export default function NewVideoPage() {
                       </div>
                     </div>
 
-                    {/* Background Canvas */}
+                    {}
                     <div className="space-y-3 pt-5 border-t border-border/15">
                       <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider font-mono flex items-center gap-1.5">
                         <Palette className="w-3.5 h-3.5" /> Background Canvas
@@ -1147,7 +1311,7 @@ export default function NewVideoPage() {
                       )}
                     </div>
 
-                    {/* Overlay & Shadow */}
+                    {}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5 border-t border-border/15">
                       <div className="space-y-3">
                         <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider font-mono">Drop Shadow</label>
@@ -1173,7 +1337,7 @@ export default function NewVideoPage() {
                       </div>
                     </div>
 
-                    {/* Audio Sliders */}
+                    {}
                     <div className="space-y-4 pt-5 border-t border-border/15">
                       <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-wider font-mono flex items-center gap-1.5">
                         <Music className="w-3.5 h-3.5" /> Audio Levels
@@ -1191,7 +1355,7 @@ export default function NewVideoPage() {
                             </div>
                             
                             <div className="relative pt-5 pb-2 group/slider">
-                              {/* Floating Tooltip Indicator */}
+                              {}
                               <div
                                 className="absolute top-0 bg-zinc-950/90 border border-white/10 text-[9px] font-mono font-bold text-white px-2 py-0.5 rounded shadow-xl opacity-0 group-hover/slider:opacity-100 transition-opacity pointer-events-none z-30"
                                 style={{
@@ -1222,7 +1386,7 @@ export default function NewVideoPage() {
                       </div>
                     </div>
 
-                    {/* Snapping */}
+                    {}
                     <div className="flex items-center gap-3 pt-5 border-t border-border/15 select-none">
                       <input type="checkbox" id="magnetic" checked={magneticSnapping} onChange={(e) => setMagneticSnapping(e.target.checked)} className="w-4 h-4 rounded border-border text-primary focus:ring-primary accent-primary bg-secondary" />
                       <label htmlFor="magnetic" className="text-[12px] text-muted-foreground/70 cursor-pointer">
@@ -1236,7 +1400,7 @@ export default function NewVideoPage() {
           </motion.div>
         </div>
 
-        {/* ═══ Right Sticky Sidebar ═══ */}
+        {}
         <div className="lg:col-span-1 lg:sticky lg:top-20 space-y-6">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -1244,7 +1408,7 @@ export default function NewVideoPage() {
             transition={{ delay: 0.3, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
           >
             <Card className="glass-card relative overflow-hidden border border-white/[0.06] rounded-2xl shadow-2xl bg-[#111116]/30 backdrop-blur-md">
-              {/* Top accent line */}
+              {}
               <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
               
               <CardContent className="p-6 space-y-7">
@@ -1254,25 +1418,25 @@ export default function NewVideoPage() {
                 </h3>
 
                 <div className="space-y-5">
-                  {/* Preview Viewport */}
+                  {}
                   <div className="space-y-4">
                     <div className="flex justify-center items-center bg-black/50 border border-white/[0.04] rounded-2xl overflow-hidden p-3 h-[260px] relative shadow-[inset_0_4px_30px_rgba(0,0,0,0.8)]">
-                      {/* Subtle grid pattern */}
+                      {}
                       <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.015)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.015)_1px,transparent_1px)] bg-[size:1.5rem_1.5rem] pointer-events-none" />
                       
-                      {/* Studio Monitor Overlay Marks */}
+                      {}
                       <div className="absolute top-4 left-4 w-3.5 h-3.5 border-t border-l border-white/20 pointer-events-none z-20" />
                       <div className="absolute top-4 right-4 w-3.5 h-3.5 border-t border-r border-white/20 pointer-events-none z-20" />
                       <div className="absolute bottom-4 left-4 w-3.5 h-3.5 border-b border-l border-white/20 pointer-events-none z-20" />
                       <div className="absolute bottom-4 right-4 w-3.5 h-3.5 border-b border-r border-white/20 pointer-events-none z-20" />
                       
-                      {/* REC Badge */}
+                      {}
                       <div className="absolute top-4 left-4 flex items-center gap-1.5 z-20 pointer-events-none">
                         <span className="w-1.5 h-1.5 rounded-full bg-red-500 rec-dot-active" />
                         <span className="text-[8px] font-black text-red-500 uppercase tracking-widest font-mono leading-none">REC</span>
                       </div>
 
-                      {/* Timecode */}
+                      {}
                       <div className="absolute top-4 right-4 text-[8px] font-bold text-zinc-400 font-mono tracking-widest z-20 pointer-events-none leading-none">
                         00:00:0{Math.floor(estimation.duration % 10).toFixed(0)}:12
                       </div>
@@ -1290,7 +1454,7 @@ export default function NewVideoPage() {
                           background: background.type === "gradient" ? background.value : background.type === "color" ? background.value : background.value ? `url(${background.value}) center/cover no-repeat` : "#0a0a0c",
                         }}
                       >
-                        {/* Overlay effects */}
+                        {}
                         {overlayStyle === "film-grain" && <div className="absolute inset-0 mix-blend-overlay opacity-25 pointer-events-none bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjQiPgo8cmVjdCB3aWR0aD0iNCIgaGVpZ2h0PSI0IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii4xNSIvPgo8L3N2Zz4=')] film-noise-active" />}
                         {overlayStyle === "vignette" && <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_20%,rgba(0,0,0,0.85))] pointer-events-none" />}
                         {overlayStyle === "light-leak" && <div className="absolute inset-0 bg-gradient-to-tr from-amber-500/20 via-transparent to-red-500/15 pointer-events-none mix-blend-screen animate-pulse" style={{ animationDuration: "6s" }} />}
@@ -1299,7 +1463,7 @@ export default function NewVideoPage() {
                         
                         {background.type === "image" && !background.value && <ImageIcon className="w-6 h-6 text-muted-foreground/40 relative z-10 animate-pulse" />}
 
-                        {/* Subtitle Caption Overlay */}
+                        {}
                         <div className="relative z-10 p-3 text-center w-full max-w-[95%] flex flex-col items-center gap-1.5">
                           <div className="bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/5 inline-block max-w-full">
                             <span style={{
@@ -1316,7 +1480,7 @@ export default function NewVideoPage() {
                           </span>
                         </div>
 
-                        {/* Simulated timeline player bar inside monitor */}
+                        {}
                         <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center gap-1 z-20 bg-black/75 backdrop-blur-md px-1.5 py-0.5 rounded border border-white/[0.04] pointer-events-none opacity-80">
                           <Play className="w-1.5 h-1.5 text-white fill-white shrink-0" />
                           <div className="flex-1 h-0.5 bg-white/20 rounded-full relative overflow-hidden">
@@ -1338,7 +1502,7 @@ export default function NewVideoPage() {
                       </motion.div>
                     </div>
                     
-                    {/* Aspect Ratio Segmented Control */}
+                    {}
                     <div className="bg-black/20 border border-white/[0.04] p-1 rounded-xl flex gap-1 justify-center w-fit mx-auto shadow-inner">
                       {[
                         { id: "16:9" as const, label: "Landscape 16:9", icon: Tv },
@@ -1365,7 +1529,7 @@ export default function NewVideoPage() {
                     </div>
                   </div>
 
-                  {/* Summary metadata */}
+                  {}
                   <div className="space-y-0 bg-black/15 border border-white/[0.03] rounded-2xl p-4 shadow-inner">
                     {[
                       { label: "Format", value: format === "TRADITIONAL" ? "Classic YTA" : format === "AVATAR" ? "Digital Avatar" : "Ultra VEO", icon: Layers, mono: true },
@@ -1386,7 +1550,7 @@ export default function NewVideoPage() {
                       );
                     })}
                     
-                    {/* Credits row with special styling */}
+                    {}
                     <div className="flex items-center justify-between pt-3 text-xs">
                       <span className="text-muted-foreground/60 font-medium flex items-center gap-2">
                         <Coins className="w-3.5 h-3.5 text-amber-500/80" />
@@ -1404,7 +1568,7 @@ export default function NewVideoPage() {
                   </div>
                 </div>
 
-                {/* Generate Button */}
+                {}
                 <div className="pt-2">
                   <motion.button
                     onClick={handleSubmit}

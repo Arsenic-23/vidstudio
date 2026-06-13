@@ -102,7 +102,7 @@ export default function RendersPage() {
         </div>
       ) : renders.length === 0 ? (
         <Card className="glass-panel border-dashed py-14 relative overflow-hidden">
-          {/* Background image layer - clearly visible */}
+          {}
           <div 
             className="absolute inset-0 opacity-65 pointer-events-none"
             style={{
@@ -112,7 +112,7 @@ export default function RendersPage() {
               backgroundRepeat: "no-repeat",
             }}
           />
-          {/* Subtle gradient overlay to make text legible but keep image visible */}
+          {}
           <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/55 to-[#111116]/85 pointer-events-none" />
 
           <CardContent className="flex flex-col items-center justify-center text-center max-w-sm mx-auto relative z-10">
@@ -140,7 +140,7 @@ export default function RendersPage() {
                 key={render.id}
                 className="glass-card group hover:border-border/80 transition-all duration-200 relative overflow-hidden"
               >
-                {/* Background image layer - clearly visible and reactive */}
+                {}
                 <div 
                   className="absolute inset-0 opacity-60 group-hover:opacity-85 transition-opacity duration-300 pointer-events-none"
                   style={{
@@ -150,7 +150,7 @@ export default function RendersPage() {
                     backgroundRepeat: "no-repeat",
                   }}
                 />
-                {/* Gradient overlay for legibility */}
+                {}
                 <div className="absolute inset-0 bg-gradient-to-r from-[#111116]/40 via-[#111116]/70 to-[#111116]/90 pointer-events-none" />
 
                 <CardContent className="p-4 flex items-center justify-between gap-4 relative z-10">

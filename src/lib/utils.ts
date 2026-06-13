@@ -12,12 +12,12 @@ export function formatDuration(seconds: number): string {
 }
 
 export function estimateReadingDuration(wordCount: number): number {
-  // Average narration speed: 150 words per minute
+  
   return (wordCount / 150) * 60;
 }
 
 export function estimateCost(wordCount: number): number {
-  // Base cost calculation: ~0.13 credits per word
+  
   return Math.ceil(wordCount * 0.13);
 }
 

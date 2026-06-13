@@ -31,6 +31,57 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchNotifications = async () => {
+    try {
+      const res = await fetch("/api/notifications");
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        setUnreadCount(data.unreadCount || 0);
+      }
+    } catch (err) {
+      console.error("Failed to fetch notifications:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      fetchNotifications();
+      const interval = setInterval(fetchNotifications, 30000);
+      return () => clearInterval(interval);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (notificationsOpen) {
+      fetch("/api/notifications", { method: "POST" })
+        .then(res => {
+          if (res.ok) {
+            setUnreadCount(0);
+            setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+          }
+        })
+        .catch(err => console.error("Failed to mark notifications read:", err));
+    }
+  }, [notificationsOpen]);
+
+  const formatRelativeTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHr = Math.floor(diffMin / 60);
+    const diffDays = Math.floor(diffHr / 24);
+
+    if (diffSec < 60) return "Just now";
+    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffHr < 24) return `${diffHr}h ago`;
+    return `${diffDays}d ago`;
+  };
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -104,11 +155,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen bg-background text-foreground flex font-sans antialiased">
-      {/* Mobile sidebar drawer */}
+      {}
       <AnimatePresence>
         {sidebarOpen && (
           <div className="fixed inset-0 z-50 lg:hidden">
-            {/* Backdrop */}
+            {}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -116,7 +167,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               onClick={() => setSidebarOpen(false)}
               className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             />
-            {/* Sidebar drawer content */}
+            {}
             <motion.div
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
@@ -183,13 +234,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         )}
       </AnimatePresence>
 
-      {/* Desktop fixed sidebar */}
+      {}
       <motion.aside
         animate={{ width: isCollapsed ? 80 : 272 }}
         transition={{ type: "spring", stiffness: 300, damping: 28 }}
         className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 bg-[#08080a] border-y-0 border-l-0 border-r border-border/50 p-4 rounded-none z-20 overflow-hidden"
       >
-        {/* Sidebar Header */}
+        {}
         <div className="flex items-center gap-2.5 mb-6 px-1 h-8 justify-center lg:justify-start">
           <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-white shrink-0 relative group shadow-[0_1px_2px_rgba(0,0,0,0.4)]">
             <div className="absolute inset-0 rounded-lg bg-primary/10 blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
@@ -210,7 +261,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </AnimatePresence>
         </div>
 
-        {/* New Project Button */}
+        {}
         <div className="mb-6 flex justify-center w-full">
           <Link href="/videos/new" className="w-full flex justify-center" title={isCollapsed ? "New Project" : undefined}>
             <motion.button
@@ -275,7 +326,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="mt-auto pt-4 border-t border-border/50 flex flex-col gap-3">
           <SidebarUserSection user={user} logout={logout} isCollapsed={isCollapsed} />
           
-          {/* Collapse/Expand Toggle Button at the bottom */}
+          {}
           <button
             onClick={toggleSidebar}
             className="w-full h-8 rounded-lg border border-border/50 bg-secondary/20 hover:bg-secondary/40 text-muted-foreground hover:text-foreground transition-all cursor-pointer flex items-center justify-center gap-2 text-[11px] font-medium shrink-0"
@@ -293,15 +344,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </motion.aside>
 
-      {/* Main viewport area */}
+      {}
       <motion.div
         animate={{ paddingLeft: isCollapsed ? 80 : 272 }}
         transition={{ type: "spring", stiffness: 300, damping: 28 }}
         className="flex-1 flex flex-col min-h-screen lg:pl-0"
       >
-        {/* Top Navbar */}
+        {}
         <header className="sticky top-0 z-30 flex items-center justify-between h-14 px-6 lg:px-8 border-b border-border/50 bg-background/70 backdrop-blur-md">
-          {/* Mobile menu trigger */}
+          {}
           <button
             onClick={() => setSidebarOpen(true)}
             className="lg:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground hover:bg-secondary/60 rounded-lg transition-colors cursor-pointer"
@@ -309,7 +360,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Search bar placeholder */}
+          {}
           <div className="hidden sm:flex items-center gap-2 max-w-[240px] w-full bg-secondary/20 border border-border/40 hover:border-border/80 px-2.5 py-1.5 rounded-lg text-muted-foreground focus-within:border-primary/40 focus-within:bg-secondary/35 focus-within:ring-0 transition-all duration-200">
             <Search className="w-3.5 h-3.5 text-muted-foreground/50" />
             <input
@@ -323,20 +374,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-4">
-            {/* Credits badge */}
+            {}
             <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-500/5 hover:bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] font-medium rounded-full shadow-[0_1px_2px_rgba(245,158,11,0.02)] transition-all">
               <Coins className="w-3.5 h-3.5 text-amber-500" />
               <span>{user.credits} credits</span>
             </div>
 
-            {/* Notifications button */}
+            {}
             <div className="relative" ref={notificationsRef}>
               <button
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary/40 rounded-lg transition-all border border-transparent hover:border-border/50 cursor-pointer"
+                className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary/40 rounded-lg transition-all border border-transparent hover:border-border/50 cursor-pointer relative"
               >
                 <Bell className="w-4 h-4" />
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-500" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                )}
               </button>
 
               <AnimatePresence>
@@ -347,27 +400,44 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2.5 w-80 rounded-xl border border-border/60 bg-card/95 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)] z-50"
                   >
-                      <h4 className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest mb-3 px-1 font-mono">
-                        Recent Notifications
-                      </h4>
-                      <div className="space-y-2">
-                        <div className="p-2.5 bg-secondary/15 border border-border/40 hover:border-border/80 rounded-lg text-xs transition-colors">
-                          <p className="font-semibold text-foreground">Video Rendered Successfully</p>
-                          <p className="text-muted-foreground text-[10px] mt-0.5">Your video project "Intro Clip" has finished compiling.</p>
-                          <span className="text-[9px] text-primary mt-1.5 block font-semibold">5 minutes ago</span>
+                    <h4 className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest mb-3 px-1 font-mono">
+                      Recent Notifications
+                    </h4>
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1 select-none">
+                      {notifications.length === 0 ? (
+                        <div className="text-center py-6 text-[10px] text-muted-foreground/50 italic font-medium">
+                          No notifications yet
                         </div>
-                        <div className="p-2.5 bg-secondary/15 border border-border/40 hover:border-border/80 rounded-lg text-xs transition-colors">
-                          <p className="font-semibold text-foreground">Credits Refreshed</p>
-                          <p className="text-muted-foreground text-[10px] mt-0.5">Your balance has been topped up by 100 credits.</p>
-                          <span className="text-[9px] text-muted-foreground/50 mt-1.5 block font-semibold">2 hours ago</span>
-                        </div>
-                      </div>
-                    </motion.div>
+                      ) : (
+                        notifications.map((notif) => (
+                          <div
+                            key={notif.id}
+                            className={`p-2.5 border rounded-lg text-xs transition-colors ${
+                              notif.read
+                                ? "bg-secondary/5 border-border/20"
+                                : "bg-secondary/15 border-primary/20 hover:border-primary/40"
+                            }`}
+                          >
+                            <div className="flex justify-between items-start gap-2">
+                              <p className="font-semibold text-foreground leading-normal">{notif.title}</p>
+                              {!notif.read && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0 mt-1" />
+                              )}
+                            </div>
+                            <p className="text-muted-foreground text-[10px] mt-0.5 leading-relaxed">{notif.message}</p>
+                            <span className="text-[9px] text-muted-foreground/45 mt-1.5 block font-semibold">
+                              {formatRelativeTime(notif.createdAt)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
-            {/* Profile Avatar */}
+            {}
             <div className="flex items-center gap-2 border-l border-border/50 pl-4">
               {user.image ? (
                 <img src={user.image} alt={user.name || "User"} referrerPolicy="no-referrer" className="w-7 h-7 rounded-full object-cover border border-border/60 shadow-inner" />
@@ -384,7 +454,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </header>
 
-        {/* View content container */}
+        {}
         <main className="flex-1 p-6 lg:p-8 overflow-y-auto relative">
           <AnimatePresence mode="wait">
             <motion.div

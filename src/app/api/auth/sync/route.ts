@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const token = authHeader.split("Bearer ")[1];
     const decodedToken = await adminAuth.verifyIdToken(token);
     
-    // Find or create user in PostgreSQL
+    
     const user = await prisma.user.upsert({
       where: { email: decodedToken.email! },
       update: {
@@ -23,20 +23,20 @@ export async function POST(req: Request) {
         id: decodedToken.uid,
         email: decodedToken.email!,
         name: decodedToken.name || decodedToken.email?.split("@")[0] || "User",
-        passwordHash: "firebase-managed", // Passwords handled by Firebase
+        passwordHash: "firebase-managed", 
         avatar: decodedToken.picture || null,
-        credits: 100, // Default signup credits
+        credits: 100, 
       },
     });
 
     const response = NextResponse.json({ user });
 
-    // Set a session cookie for the middleware to read
+    
     response.cookies.set("session-token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60, // 7 days
+      maxAge: 7 * 24 * 60 * 60, 
       path: "/",
     });
 

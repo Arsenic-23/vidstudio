@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               credits: data.user.credits,
             });
           } else {
-            // Fallback to basic info if backend sync fails (e.g. DB offline)
+            
             setUser({
               id: firebaseUser.uid,
               email: firebaseUser.email || "",

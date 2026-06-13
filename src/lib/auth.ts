@@ -5,7 +5,7 @@ import prisma from "@/lib/prisma";
 import { adminAuth } from "@/lib/firebase/admin";
 
 const JWT_SECRET = process.env.JWT_SECRET || "fallback-secret";
-const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000; // 7 days
+const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000; 
 
 export interface AuthUser {
   id: string;
@@ -52,7 +52,7 @@ export async function createSession(userOrId: string | any): Promise<string> {
     } catch {}
   }
 
-  const token = generateToken({ userId, email, name, credits }, 604800); // 7 days in seconds
+  const token = generateToken({ userId, email, name, credits }, 604800); 
   const expiresAt = new Date(Date.now() + SESSION_DURATION);
 
   try {
@@ -64,7 +64,7 @@ export async function createSession(userOrId: string | any): Promise<string> {
       },
     });
   } catch {
-    // Ignore session table insert errors for database-free execution
+    
   }
 
   return token;
@@ -87,10 +87,10 @@ export async function getSession(): Promise<AuthUser | null> {
   if (!token) return null;
 
   try {
-    // Attempt Firebase verification
+    
     const decoded = await adminAuth.verifyIdToken(token);
     
-    // Fetch from Postgres
+    
     const dbUser = await prisma.user.findUnique({
       where: { email: decoded.email }
     });
@@ -113,7 +113,7 @@ export async function getSession(): Promise<AuthUser | null> {
       credits: 100,
     };
   } catch (err) {
-    // Fallback to legacy JWT verification
+    
     const decoded = verifyToken(token);
     if (!decoded) return null;
 
@@ -133,7 +133,7 @@ export async function getSession(): Promise<AuthUser | null> {
         };
       }
     } catch {
-      // DB offline fallback
+      
     }
 
     return {
@@ -149,12 +149,12 @@ export async function deleteSession(token: string): Promise<void> {
   try {
     await prisma.session.delete({ where: { token } });
   } catch {
-    // Ignore DB delete failures
+    
   }
 }
 
 export async function generateResetToken(email: string): Promise<string> {
-  const token = generateToken({ email, purpose: "reset" }, 3600); // 1 hour
+  const token = generateToken({ email, purpose: "reset" }, 3600); 
 
   try {
     await prisma.passwordReset.create({
@@ -165,7 +165,7 @@ export async function generateResetToken(email: string): Promise<string> {
       },
     });
   } catch {
-    // Ignore DB insert failures
+    
   }
 
   return token;

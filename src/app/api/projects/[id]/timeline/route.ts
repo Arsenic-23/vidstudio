@@ -1,360 +1,180 @@
-import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
+import { route, notFound, badRequest, parseBody } from "@/lib/http";
+import { storage } from "@/lib/storage";
+import { buildTimeline, type BuilderScene, type BuilderAsset, type BuilderShot } from "@/lib/timeline/builder";
+import { indexLayers, roundTime, TIMELINE_SCHEMA_VERSION, type TimelineClip, type TimelineData } from "@/lib/timeline/types";
+import type { WordTiming } from "@/lib/narration/types";
+import { createLogger } from "@/lib/logger";
+import type { Prisma } from "@prisma/client";
 
-/**
- * Timeline Generator
- * - Takes scenes, audio, and assets
- * - Outputs timeline.json with all placements
- * - Handles: scene, asset, caption, transition, animation placement
- */
+const logger = createLogger("api:timeline");
 
-interface TimelineClip {
-  id: string;
-  type: "footage" | "text" | "caption" | "transition" | "animation" | "audio" | "music";
-  layer: number;
-  start: number;
-  end: number;
-  duration: number;
-  asset?: {
-    url: string;
-    type: string;
-    source: string;
-    muted?: boolean;
-  };
-  text?: {
-    content: string;
-    style: string;
-    position: { x: number; y: number };
-    fontSize: number;
-  };
-  transition?: {
-    type: string;
-    duration: number;
-  };
-  animation?: {
-    templateId: string;
-    params: any;
-  };
-  caption?: {
-    words: Array<{ word: string; start: number; end: number }>;
-    style: string;
-  };
-}
 
-interface TimelineData {
-  fps: number;
-  width: number;
-  height: number;
-  duration: number;
-  clips: TimelineClip[];
-  layers: {
-    footage: TimelineClip[];
-    text: TimelineClip[];
-    captions: TimelineClip[];
-    transitions: TimelineClip[];
-    animations: TimelineClip[];
-    audio: TimelineClip[];
-  };
-}
 
-function generateTimeline(
-  scenes: any[],
-  wordTimings: any[],
-  assets: any[],
-  projectTitle: string,
-  projectFormat: string,
-  projectMetadata: any
-): TimelineData {
-  const clips: TimelineClip[] = [];
-  let clipIndex = 0;
+export const POST = route(async ({ user, params }) => {
+  const { id } = params;
 
-  // Calculate total duration from word timings
-  const totalDuration = wordTimings.length > 0
-    ? wordTimings[wordTimings.length - 1].end + 0.5
-    : scenes.length * 8;
-
-  // Layer 1: Footage/Asset placement
-  const footageClips: TimelineClip[] = [];
-
-  // Add Avatar base video if format is AVATAR
-  const avatarUrl = projectMetadata?.avatarUrl;
-  if (projectFormat === "AVATAR" && avatarUrl) {
-    const avatarClip: TimelineClip = {
-      id: `avatar-base-${clipIndex++}`,
-      type: "footage",
-      layer: 0,
-      start: 0,
-      end: totalDuration,
-      duration: totalDuration,
-      asset: {
-        url: avatarUrl,
-        type: "VIDEO",
-        source: "USER_UPLOAD",
-        muted: wordTimings.length > 0, // Mute original audio if we have generated narration
-      },
-    };
-    footageClips.push(avatarClip);
-    clips.push(avatarClip);
-  }
-  for (const scene of scenes) {
-    const sceneStart = wordTimings[scene.startWord - 1]?.start || (scene.sceneNumber - 1) * (totalDuration / scenes.length);
-    const sceneEnd = wordTimings[Math.min(scene.endWord - 1, wordTimings.length - 1)]?.end || scene.sceneNumber * (totalDuration / scenes.length);
-
-    const sceneAsset = assets.find((a: any) => a.sceneId === scene.id);
-
-    const clip: TimelineClip = {
-      id: `footage-${clipIndex++}`,
-      type: "footage",
-      layer: 0,
-      start: sceneStart,
-      end: sceneEnd,
-      duration: sceneEnd - sceneStart,
-      asset: sceneAsset ? {
-        url: sceneAsset.url,
-        type: sceneAsset.type,
-        source: sceneAsset.source,
-      } : undefined,
-    };
-
-    footageClips.push(clip);
-    clips.push(clip);
-  }
-
-  // Layer 2: Title text
-  const textClips: TimelineClip[] = [];
-  const titleClip: TimelineClip = {
-    id: `text-${clipIndex++}`,
-    type: "text",
-    layer: 1,
-    start: 0,
-    end: 3,
-    duration: 3,
-    text: {
-      content: projectTitle,
-      style: "title",
-      position: { x: 50, y: 50 },
-      fontSize: 48,
+  const project = await prisma.project.findFirst({
+    where: { id, userId: user.id },
+    include: {
+      scenes: { orderBy: { sceneNumber: "asc" }, include: { assets: true } },
+      videos: { where: { status: "narrated" }, take: 1 },
     },
-  };
-  textClips.push(titleClip);
-  clips.push(titleClip);
+  });
+  if (!project) throw notFound("Project not found");
+  if (project.scenes.length === 0) throw badRequest("No scenes found. Run scene planning first.");
 
-  // Layer 3: Captions (word-by-word synchronized)
-  const captionClips: TimelineClip[] = [];
-  const captionGroupSize = 6; // words per caption group
-  for (let i = 0; i < wordTimings.length; i += captionGroupSize) {
-    const groupWords = wordTimings.slice(i, i + captionGroupSize);
-    if (groupWords.length === 0) continue;
+  const narration = project.videos[0];
+  const wordTimings = ((narration?.wordTimings as unknown as WordTiming[]) || []).map((w) => ({
+    ...w,
+    start: roundTime(w.start),
+    end: roundTime(w.end),
+  }));
 
-    const captionClip: TimelineClip = {
-      id: `caption-${clipIndex++}`,
-      type: "caption",
-      layer: 2,
-      start: groupWords[0].start,
-      end: groupWords[groupWords.length - 1].end,
-      duration: groupWords[groupWords.length - 1].end - groupWords[0].start,
-      caption: {
-        words: groupWords,
-        style: "default",
-      },
-    };
+  const scenes: BuilderScene[] = project.scenes.map((s) => ({
+    id: s.id,
+    sceneNumber: s.sceneNumber,
+    text: s.text,
+    startWord: s.startWord,
+    endWord: s.endWord,
+    visualType: s.visualType,
+  }));
 
-    captionClips.push(captionClip);
-    clips.push(captionClip);
-  }
+  
+  const assets: BuilderAsset[] = project.scenes
+    .flatMap((s) => s.assets)
+    .map((a) => ({
+      sceneId: a.sceneId,
+      url: storage.absolutize(a.url),
+      type: a.type,
+      source: a.source,
+      duration: a.duration,
+    }));
 
-  // Layer 4: Transitions between scenes
-  const transitionClips: TimelineClip[] = [];
-  for (let i = 0; i < footageClips.length - 1; i++) {
-    const transitionDuration = 0.5;
-    const transitionStart = footageClips[i].end - transitionDuration / 2;
+  const metadata = (project.metadata as Record<string, unknown>) || {};
 
-    const transitionClip: TimelineClip = {
-      id: `transition-${clipIndex++}`,
-      type: "transition",
-      layer: 3,
-      start: transitionStart,
-      end: transitionStart + transitionDuration,
-      duration: transitionDuration,
-      transition: {
-        type: i % 3 === 0 ? "dissolve" : i % 3 === 1 ? "fade" : "slide",
-        duration: transitionDuration,
-      },
-    };
+  
+  
+  const rawShots = (metadata.shots as BuilderShot[] | undefined) || [];
+  const shots: BuilderShot[] = rawShots.map((sh) => ({ ...sh, url: storage.absolutize(sh.url) }));
 
-    transitionClips.push(transitionClip);
-    clips.push(transitionClip);
-  }
+  const timelineData = buildTimeline({
+    title: project.title,
+    format: project.format,
+    scenes,
+    wordTimings,
+    audioUrl: narration?.audioUrl ? storage.absolutize(narration.audioUrl) : null,
+    assets,
+    shots,
+    settings: { fps: 30, width: 1920, height: 1080 },
+    metadata: {
+      avatarUrl: metadata.avatarUrl as string | undefined,
+      voiceVolume: metadata.voiceVolume as number | undefined,
+      captionStyle: metadata.captionStyle as string | undefined,
+      transitionStyle: metadata.transitionStyle as never,
+      captionsEnabled: metadata.captionsEnabled as boolean | undefined,
+    },
+  });
 
-  // Layer 5: Animations (Ken Burns effect on images)
-  const animationClips: TimelineClip[] = [];
-  for (const footageClip of footageClips) {
-    if (footageClip.asset?.type === "IMAGE") {
-      const animClip: TimelineClip = {
-        id: `animation-${clipIndex++}`,
-        type: "animation",
-        layer: 4,
-        start: footageClip.start,
-        end: footageClip.end,
-        duration: footageClip.duration,
-        animation: {
-          templateId: "ken-burns-zoom",
-          params: {
-            startScale: 1.0,
-            endScale: 1.2,
-            direction: "center",
-          },
-        },
-      };
-      animationClips.push(animClip);
-      clips.push(animClip);
-    }
-  }
+  const timeline = await prisma.timeline.upsert({
+    where: { projectId: id },
+    create: {
+      projectId: id,
+      data: timelineData as unknown as Prisma.InputJsonValue,
+      duration: timelineData.duration,
+      fps: timelineData.fps,
+      width: timelineData.width,
+      height: timelineData.height,
+    },
+    update: {
+      data: timelineData as unknown as Prisma.InputJsonValue,
+      duration: timelineData.duration,
+      fps: timelineData.fps,
+      width: timelineData.width,
+      height: timelineData.height,
+    },
+  });
 
-  // Layer 6: Audio (narration track)
-  const audioClips: TimelineClip[] = [];
-  if (wordTimings.length > 0) {
-    audioClips.push({
-      id: `audio-narration`,
-      type: "audio",
-      layer: 5,
-      start: 0,
-      end: totalDuration,
-      duration: totalDuration,
-      asset: {
-        url: "narration.mp3",
-        type: "AUDIO",
-        source: "GENERATED",
-      },
-    });
-    clips.push(...audioClips);
-  }
+  await prisma.project.update({ where: { id }, data: { status: "EDITING" } });
+  logger.info("timeline generated", { projectId: id, clips: timelineData.clips.length, duration: timelineData.duration });
 
-  return {
-    fps: 30,
-    width: 1920,
-    height: 1080,
-    duration: totalDuration,
+  return { timeline: timelineData, timelineId: timeline.id };
+});
+
+export const GET = route(async ({ user, params }) => {
+  const { id } = params;
+  
+  const project = await prisma.project.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!project) throw notFound("Project not found");
+
+  const timeline = await prisma.timeline.findUnique({ where: { projectId: id } });
+  if (!timeline) throw notFound("Timeline not found");
+  return { timeline: timeline.data };
+});
+
+const ClipSchema = z.object({
+  id: z.string(),
+  type: z.enum(["footage", "text", "caption", "transition", "animation", "audio", "music"]),
+  layer: z.number(),
+  start: z.number().min(0),
+  end: z.number().min(0),
+  duration: z.number().min(0),
+  asset: z.unknown().optional(),
+  text: z.unknown().optional(),
+  transition: z.unknown().optional(),
+  animation: z.unknown().optional(),
+  caption: z.unknown().optional(),
+  locked: z.boolean().optional(),
+  visible: z.boolean().optional(),
+});
+
+const PutSchema = z.object({
+  clips: z.array(ClipSchema),
+  duration: z.number().min(0).optional(),
+  fps: z.number().int().positive().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  audioUrl: z.string().url().optional(),
+});
+
+export const PUT = route(async ({ req, user, params }) => {
+  const { id } = params;
+  const project = await prisma.project.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!project) throw notFound("Project not found");
+
+  const body = await parseBody(req, PutSchema);
+  const clips = body.clips as unknown as TimelineClip[];
+
+  const timelineData: TimelineData = {
+    version: TIMELINE_SCHEMA_VERSION,
+    fps: body.fps || 30,
+    width: body.width || 1920,
+    height: body.height || 1080,
+    duration: body.duration ?? clips.reduce((max, c) => Math.max(max, c.end), 0),
+    audioUrl: body.audioUrl,
     clips,
-    layers: {
-      footage: footageClips,
-      text: textClips,
-      captions: captionClips,
-      transitions: transitionClips,
-      animations: animationClips,
-      audio: audioClips,
-    },
+    layers: indexLayers(clips),
   };
-}
 
-export async function POST(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const user = await getSession();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  const timeline = await prisma.timeline.upsert({
+    where: { projectId: id },
+    create: {
+      projectId: id,
+      data: timelineData as unknown as Prisma.InputJsonValue,
+      duration: timelineData.duration,
+      fps: timelineData.fps,
+      width: timelineData.width,
+      height: timelineData.height,
+    },
+    update: {
+      data: timelineData as unknown as Prisma.InputJsonValue,
+      duration: timelineData.duration,
+      fps: timelineData.fps,
+      width: timelineData.width,
+      height: timelineData.height,
+    },
+  });
 
-    const { id } = await params;
-
-    const project = await prisma.project.findFirst({
-      where: { id, userId: user.id },
-      include: {
-        scenes: {
-          orderBy: { sceneNumber: "asc" },
-          include: { assets: true },
-        },
-        videos: { where: { status: "narrated" }, take: 1 },
-      },
-    });
-
-    if (!project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    if (project.scenes.length === 0) {
-      return NextResponse.json({ error: "No scenes found" }, { status: 400 });
-    }
-
-    // Get word timings from video record
-    const video = project.videos[0];
-    const wordTimings = (video?.wordTimings as any[]) || [];
-
-    // Get all assets for this project's scenes
-    const allAssets = project.scenes.flatMap((s: any) => s.assets);
-
-    // Generate timeline
-    const timelineData = generateTimeline(
-      project.scenes,
-      wordTimings,
-      allAssets,
-      project.title,
-      project.format,
-      project.metadata
-    );
-
-    // Save timeline to database
-    const timeline = await prisma.timeline.upsert({
-      where: { projectId: id },
-      create: {
-        projectId: id,
-        data: timelineData as any,
-        duration: timelineData.duration,
-        fps: timelineData.fps,
-        width: timelineData.width,
-        height: timelineData.height,
-      },
-      update: {
-        data: timelineData as any,
-        duration: timelineData.duration,
-        fps: timelineData.fps,
-        width: timelineData.width,
-        height: timelineData.height,
-      },
-    });
-
-    // Update project status
-    await prisma.project.update({
-      where: { id },
-      data: { status: "EDITING" },
-    });
-
-    return NextResponse.json({
-      timeline: timelineData,
-      timelineId: timeline.id,
-    });
-  } catch (error) {
-    console.error("Timeline generation error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const user = await getSession();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { id } = await params;
-
-    const timeline = await prisma.timeline.findUnique({
-      where: { projectId: id },
-    });
-
-    if (!timeline) {
-      return NextResponse.json({ error: "Timeline not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ timeline: timeline.data });
-  } catch (error) {
-    console.error("Get timeline error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
+  return { success: true, timelineId: timeline.id };
+});

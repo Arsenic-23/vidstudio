@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useEditorStore } from "@/stores/editor-store";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
@@ -11,16 +12,20 @@ import {
   Magnet,
   Download,
   Cpu,
-  Sparkles,
-  FileText
+  FileText,
+  Save,
+  Check,
+  Loader2,
 } from "lucide-react";
 
 interface EditorToolbarProps {
   projectId: string;
+  onSave: () => Promise<void>;
 }
 
-export function EditorToolbar({ projectId }: EditorToolbarProps) {
+export function EditorToolbar({ projectId, onSave }: EditorToolbarProps) {
   const router = useRouter();
+  const [isSaving, setIsSaving] = useState(false);
   const {
     undo,
     redo,
@@ -28,8 +33,18 @@ export function EditorToolbar({ projectId }: EditorToolbarProps) {
     setAspectRatio,
     aspectRatio,
     toggleMagneticSnapping,
-    magneticSnapping
+    magneticSnapping,
+    isSaved,
   } = useEditorStore();
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      await onSave();
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const handleExportTranscript = async () => {
     const clips = useEditorStore.getState().clips;
@@ -68,12 +83,13 @@ export function EditorToolbar({ projectId }: EditorToolbarProps) {
   };
 
   const handleRender = async () => {
+    
+    await handleSave();
     try {
       const res = await fetch(`/api/projects/${projectId}/render`, {
         method: "POST",
       });
       if (res.ok) {
-        // Automatically redirect to the render queue route
         router.push(`/videos/${projectId}/render`);
       } else {
         alert("Failed to queue render");
@@ -84,53 +100,57 @@ export function EditorToolbar({ projectId }: EditorToolbarProps) {
   };
 
   return (
-    <div className="h-14 bg-background border-b border-border flex items-center px-6 gap-3 select-none text-foreground">
-      {/* Left - Navigation Back */}
-      <Link href="/dashboard" className="p-2 -ml-2 text-muted-foreground hover:text-foreground rounded-lg border border-transparent hover:border-border hover:bg-secondary/40 transition-all">
-        <ArrowLeft className="w-4 h-4" />
+    <div className="h-14 bg-background/80 backdrop-blur-md border-b border-border flex items-center px-6 gap-3 select-none text-foreground sticky top-0 z-40">
+      {}
+      <Link
+        href="/dashboard"
+        className="p-2 -ml-1 text-muted-foreground hover:text-foreground rounded-lg border border-border/40 hover:border-border bg-secondary/20 hover:bg-secondary/60 transition-all duration-200 cursor-pointer"
+        title="Back to Dashboard"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" />
       </Link>
 
-      <div className="flex items-center gap-2 border-r border-border pr-4 mr-2 pl-1">
+      <div className="flex items-center gap-2 border-r border-border/60 pr-4 mr-2 pl-1">
         <div className="w-5 h-5 rounded bg-gradient-to-tr from-primary to-indigo-600 flex items-center justify-center text-white shadow-[0_0_8px_rgba(99,102,241,0.4)]">
           <span className="text-[10px] font-black text-white font-mono leading-none">S</span>
         </div>
-        <span className="text-xs font-black text-foreground uppercase tracking-wider">
+        <span className="text-[11px] font-extrabold text-foreground uppercase tracking-wider">
           Studio
         </span>
       </div>
 
-      {/* Undo/Redo */}
-      <div className="flex items-center gap-1.5 border-r border-border pr-4 mr-2">
+      {}
+      <div className="flex items-center gap-1.5 border-r border-border/60 pr-4 mr-2">
         <button
           onClick={undo}
           disabled={history.past.length === 0}
-          className="p-1.5 rounded-lg border border-transparent hover:border-border hover:bg-secondary/40 disabled:opacity-30 disabled:pointer-events-none text-muted-foreground hover:text-foreground transition-all"
-          title="Undo (Ctrl+Z)"
+          className="p-1.5 rounded-lg border border-border/30 bg-secondary/15 hover:bg-secondary/50 disabled:opacity-20 disabled:pointer-events-none text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+          title="Undo (⌘Z)"
         >
-          <Undo2 className="w-4 h-4" />
+          <Undo2 className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={redo}
           disabled={history.future.length === 0}
-          className="p-1.5 rounded-lg border border-transparent hover:border-border hover:bg-secondary/40 disabled:opacity-30 disabled:pointer-events-none text-muted-foreground hover:text-foreground transition-all"
-          title="Redo (Ctrl+Shift+Z)"
+          className="p-1.5 rounded-lg border border-border/30 bg-secondary/15 hover:bg-secondary/50 disabled:opacity-20 disabled:pointer-events-none text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+          title="Redo (⌘⇧Z)"
         >
-          <Redo2 className="w-4 h-4" />
+          <Redo2 className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Aspect Ratio Presets */}
-      <div className="flex items-center gap-1.5 border-r border-border pr-4 mr-2">
+      {}
+      <div className="flex items-center bg-secondary/35 border border-border/55 p-0.5 rounded-lg gap-0.5 mr-2">
         {["16:9", "9:16", "1:1", "4:3"].map((ratio) => {
           const Selected = aspectRatio === ratio;
           return (
             <button
               key={ratio}
               onClick={() => setAspectRatio(ratio)}
-              className={`px-2.5 py-1 text-[10px] font-bold rounded-lg border transition-all ${
+              className={`px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 cursor-pointer ${
                 Selected
-                  ? "bg-primary/20 border-primary text-primary"
-                  : "bg-secondary/20 border-border text-muted-foreground hover:text-foreground hover:border-border/80"
+                  ? "bg-primary text-primary-foreground shadow-[0_2px_8px_rgba(99,102,241,0.35)] border border-primary/50"
+                  : "border border-transparent text-muted-foreground/80 hover:text-foreground hover:bg-secondary/50"
               }`}
             >
               {ratio}
@@ -139,41 +159,71 @@ export function EditorToolbar({ projectId }: EditorToolbarProps) {
         })}
       </div>
 
-      {/* Snapping Trigger */}
+      {}
       <button
         onClick={toggleMagneticSnapping}
-        className={`p-1.5 rounded-lg border transition-all ${
+        className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
           magneticSnapping
-            ? "bg-primary/20 border-primary/50 text-primary"
-            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary/40"
+            ? "bg-primary/15 border-primary/40 text-primary shadow-[0_0_10px_rgba(99,102,241,0.15)]"
+            : "border-border/30 bg-secondary/10 text-muted-foreground hover:text-foreground hover:bg-secondary/40"
         }`}
         title="Magnetic Snapping"
       >
-        <Magnet className="w-4 h-4" />
+        <Magnet className="w-3.5 h-3.5" />
       </button>
 
-      {/* Spacer */}
+      {}
+      <div className="flex items-center ml-2">
+        {isSaved ? (
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[9px] font-black text-emerald-400 font-sans tracking-wider">
+            <span className="w-1 h-1 rounded-full bg-emerald-400" />
+            SAVED
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-[9px] font-black text-amber-400 font-sans tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            UNSAVED
+          </div>
+        )}
+      </div>
+
+      {}
       <div className="flex-1" />
 
-      {/* Export options */}
+      {}
       <div className="flex items-center gap-2">
         <button
+          onClick={handleSave}
+          disabled={isSaving || isSaved}
+          className="px-3.5 py-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground border border-border bg-secondary/20 hover:bg-secondary/50 rounded-lg transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+          title="Save Timeline (⌘S)"
+        >
+          {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+          <span>Save</span>
+        </button>
+        <button
           onClick={handleExportTranscript}
-          className="px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground border border-transparent hover:border-border hover:bg-secondary/40 rounded-lg transition-all flex items-center gap-1.5"
+          className="px-3.5 py-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground border border-border bg-secondary/20 hover:bg-secondary/50 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+          title="Export Script Transcript"
         >
           <FileText className="w-3.5 h-3.5" />
           <span>Transcript</span>
         </button>
         <button
           onClick={handleExportTemplate}
-          className="px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground border border-transparent hover:border-border hover:bg-secondary/40 rounded-lg transition-all flex items-center gap-1.5"
+          className="px-3.5 py-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground border border-border bg-secondary/20 hover:bg-secondary/50 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+          title="Export Timeline JSON Template"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Template</span>
+          <span>JSON</span>
         </button>
-        <Button size="sm" onClick={handleRender} className="h-9 gap-1.5">
+        <Button
+          size="sm"
+          onClick={handleRender}
+          className="h-8.5 px-4 gap-1.5 text-[11px] font-bold bg-gradient-to-r from-indigo-600 via-primary to-violet-600 hover:shadow-[0_0_15px_rgba(99,102,241,0.4)] border border-primary/40 text-white rounded-lg transition-all duration-200 cursor-pointer"
+        >
           <Cpu className="w-3.5 h-3.5" />
-          Render MP4
+          Render Video
         </Button>
       </div>
     </div>

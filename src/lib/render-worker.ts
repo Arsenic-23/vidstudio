@@ -1,17 +1,19 @@
-/**
- * Render Worker Script
- * Runs on Hetzner dedicated servers
- * Processes render jobs from the queue using Remotion
- */
+
 
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { join } from "path";
+import { readFile, mkdir } from "fs/promises";
+import { storage } from "./storage";
+import { createLogger } from "./logger";
+import type { TimelineData } from "./timeline/types";
+
+const logger = createLogger("render-worker");
 
 interface RenderJobPayload {
   projectId: string;
   timelineId: string;
-  timeline: any;
+  timeline: TimelineData;
   settings: {
     width: number;
     height: number;
@@ -22,23 +24,47 @@ interface RenderJobPayload {
   };
 }
 
+
+function absolutizeTimeline(timeline: TimelineData): void {
+  for (const clip of timeline?.clips || []) {
+    if (clip.asset?.url) clip.asset.url = storage.absolutize(clip.asset.url);
+  }
+  if (timeline?.audioUrl) timeline.audioUrl = storage.absolutize(timeline.audioUrl);
+}
+
+export interface RenderResult {
+  outputUrl: string;
+  fileSize: number;
+  duration: number | null;
+  width: number;
+  height: number;
+  fps: number;
+}
+
 export async function processRenderJob(
   renderId: string,
   payload: RenderJobPayload,
   onProgress: (progress: number) => void,
   webhookUrl?: string
-): Promise<string> {
+): Promise<RenderResult> {
   const outputDir = join(process.cwd(), "public", "renders", renderId);
   const outputPath = join(outputDir, "output.mp4");
+  await mkdir(outputDir, { recursive: true });
+
+  absolutizeTimeline(payload.timeline);
+  const durationInFrames = Math.max(
+    1,
+    Math.round((payload.timeline?.duration || 1) * payload.settings.fps)
+  );
 
   try {
-    // Bundle the Remotion project
+    
     const bundleLocation = await bundle({
       entryPoint: join(process.cwd(), "src/remotion/index.ts"),
       webpackOverride: (config) => config,
     });
 
-    // Select composition
+    
     const composition = await selectComposition({
       serveUrl: bundleLocation,
       id: "VideoComposition",
@@ -48,18 +74,26 @@ export async function processRenderJob(
       },
     });
 
-    // Render to MP4
+    logger.info("rendering", { renderId, durationInFrames, ...payload.settings });
+
+    
     await renderMedia({
       composition: {
         ...composition,
         width: payload.settings.width,
         height: payload.settings.height,
         fps: payload.settings.fps,
-        durationInFrames: Math.round(payload.timeline.duration * payload.settings.fps),
+        durationInFrames,
       },
       serveUrl: bundleLocation,
       codec: "h264",
       outputLocation: outputPath,
+      
+      
+      concurrency: Number(process.env.RENDER_CONCURRENCY) || 2,
+      timeoutInMilliseconds: 120_000,
+      offthreadVideoCacheSizeInBytes: 512 * 1024 * 1024,
+      chromiumOptions: { gl: "angle" },
       inputProps: {
         timeline: payload.timeline,
         background: { type: "color", value: "#000000" },
@@ -68,7 +102,7 @@ export async function processRenderJob(
         const percent = Math.round(progress * 100);
         onProgress(percent);
 
-        // Report progress to webhook
+        
         if (webhookUrl) {
           fetch(webhookUrl, {
             method: "POST",
@@ -83,7 +117,25 @@ export async function processRenderJob(
       },
     });
 
-    // Report completion
+    
+    const fileBuffer = await readFile(outputPath);
+    const fileSize = fileBuffer.byteLength;
+    const cloudUrl = await storage.upload(
+      "renders",
+      `${renderId}.mp4`,
+      fileBuffer,
+      "video/mp4"
+    );
+
+    const meta = {
+      fileSize,
+      duration: payload.timeline?.duration ?? null,
+      width: payload.settings.width,
+      height: payload.settings.height,
+      fps: payload.settings.fps,
+    };
+
+    
     if (webhookUrl) {
       await fetch(webhookUrl, {
         method: "POST",
@@ -92,14 +144,15 @@ export async function processRenderJob(
           renderId,
           status: "COMPLETED",
           progress: 100,
-          outputUrl: `/renders/${renderId}/output.mp4`,
+          outputUrl: cloudUrl,
+          ...meta,
         }),
       });
     }
 
-    return outputPath;
-  } catch (error: any) {
-    // Report failure
+    return { outputUrl: cloudUrl, ...meta };
+  } catch (error) {
+    
     if (webhookUrl) {
       await fetch(webhookUrl, {
         method: "POST",
@@ -107,7 +160,7 @@ export async function processRenderJob(
         body: JSON.stringify({
           renderId,
           status: "FAILED",
-          error: error.message,
+          error: (error as Error).message,
         }),
       });
     }

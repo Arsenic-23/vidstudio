@@ -1,69 +1,43 @@
-import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
+import { publicRoute, unauthorized, badRequest, parseBody } from "@/lib/http";
+import { applyRenderStatus } from "@/lib/render/status";
 
-/**
- * Render Worker Webhook
- * Called by the Hetzner render worker to update progress/completion
- */
 
-export async function POST(req: Request) {
-  try {
-    // Verify webhook secret
-    const authHeader = req.headers.get("authorization");
-    const webhookSecret = process.env.RENDER_WEBHOOK_SECRET;
 
-    if (webhookSecret && authHeader !== `Bearer ${webhookSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+const Body = z.object({
+  renderId: z.string().min(1),
+  status: z.enum(["PENDING", "QUEUED", "RENDERING", "COMPLETED", "FAILED"]).optional(),
+  progress: z.number().min(0).max(100).optional(),
+  outputUrl: z.string().url().optional(),
+  error: z.string().optional(),
+  fileSize: z.number().int().nonnegative().optional(),
+  duration: z.number().nonnegative().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  fps: z.number().int().positive().optional(),
+});
 
-    const body = await req.json();
-    const { renderId, status, progress, outputUrl, error } = body;
-
-    if (!renderId) {
-      return NextResponse.json({ error: "renderId required" }, { status: 400 });
-    }
-
-    const render = await prisma.render.findUnique({ where: { id: renderId } });
-    if (!render) {
-      return NextResponse.json({ error: "Render not found" }, { status: 404 });
-    }
-
-    const updateData: any = {};
-
-    if (status) updateData.status = status;
-    if (progress !== undefined) updateData.progress = progress;
-    if (outputUrl) updateData.outputUrl = outputUrl;
-    if (error) updateData.error = error;
-
-    if (status === "RENDERING" && !render.startedAt) {
-      updateData.startedAt = new Date();
-    }
-    if (status === "COMPLETED") {
-      updateData.completedAt = new Date();
-      updateData.progress = 100;
-
-      // Update project status
-      await prisma.project.update({
-        where: { id: render.projectId },
-        data: { status: "COMPLETED" },
-      });
-    }
-    if (status === "FAILED") {
-      await prisma.project.update({
-        where: { id: render.projectId },
-        data: { status: "FAILED" },
-      });
-    }
-
-    await prisma.render.update({
-      where: { id: renderId },
-      data: updateData,
-    });
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Webhook error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+export const POST = publicRoute(async ({ req }) => {
+  const secret = process.env.RENDER_WEBHOOK_SECRET;
+  if (secret) {
+    const auth = req.headers.get("authorization");
+    if (auth !== `Bearer ${secret}`) throw unauthorized();
   }
-}
+
+  const body = await parseBody(req, Body);
+  if (!body.renderId) throw badRequest("renderId required");
+
+  await applyRenderStatus(body.renderId, {
+    status: body.status,
+    progress: body.progress,
+    outputUrl: body.outputUrl,
+    error: body.error,
+    fileSize: body.fileSize,
+    duration: body.duration,
+    width: body.width,
+    height: body.height,
+    fps: body.fps,
+  });
+
+  return { success: true };
+});
