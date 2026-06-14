@@ -1,5 +1,7 @@
 # Vidstudio - Enterprise-Grade AI Video Production Platform
 
+[![Demo Video](https://img.shields.io/badge/Demo-Video_Walkthrough-blue?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/file/d/18VSKPw8PO2m4s_FXibNSRhT29hmYG-z8/view?usp=sharing)
+
 Vidstudio is a high-performance web application designed for automated, template-driven, and AI-assisted video editing and rendering. Built with Next.js, Prisma, and Remotion, the platform orchestrates complex audio synthesis, stock footage matching, multi-layer timelines, and remote headless rendering.
 
 The platform is designed around a **zero-fail architecture**: if any external AI or stock footage API times out or fails to authenticate, the engine seamlessly degrades to robust, deterministic local fallbacks without interrupting the video creation pipeline.
