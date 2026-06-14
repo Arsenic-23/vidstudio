@@ -7,7 +7,7 @@ import {
   SceneAssetMatch,
   SourceReport,
   SOURCE_TIER,
-  isUsableUrl,
+  isRenderableAssetUrl,
 } from "./types";
 import {
   searchEnvato,
@@ -166,7 +166,7 @@ function generateQueries(scene: PlanScene): string[] {
 function dedupe(assets: AssetResult[]): AssetResult[] {
   const seen = new Set<string>();
   return assets.filter((a) => {
-    if (!isUsableUrl(a.url)) return false;
+    if (!isRenderableAssetUrl(a.url)) return false;
     const key = a.url.split("?")[0].replace(/\/+$/, "").toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);

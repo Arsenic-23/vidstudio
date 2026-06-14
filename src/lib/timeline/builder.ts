@@ -10,6 +10,7 @@ import {
   TIMELINE_SCHEMA_VERSION,
 } from "./types";
 import type { WordTiming } from "@/lib/narration/types";
+import { planShotMotion, planTransition } from "./motion";
 
 export interface BuilderScene {
   id: string;
@@ -48,6 +49,7 @@ export interface BuilderShot {
   source: string;
   trimIn: number;
   trimOut: number;
+  narrativeRole?: string;
 }
 
 export interface BuildTimelineInput {
@@ -142,12 +144,18 @@ export function buildTimeline(input: BuildTimelineInput): TimelineData {
   if (input.shots && input.shots.length > 0) {
     const shots = [...input.shots].sort((a, b) => a.start - b.start);
     shots.forEach((shot, i) => {
-      const hasIncomingTransition = i > 0 && transitionType !== "none";
-      const start = hasIncomingTransition ? roundTime(Math.max(0, shot.start - TRANSITION_DURATION)) : roundTime(shot.start);
-      const end = roundTime(shot.end);
-      const transition: ClipTransition | undefined = hasIncomingTransition
-        ? { type: transitionType, duration: TRANSITION_DURATION }
+      const isSceneStart = i === 0 || shots[i - 1].sceneNumber !== shot.sceneNumber;
+
+      // Varied, intent-aware transition INTO this shot (unless user forced "none").
+      const planned = transitionType === "none" ? undefined : planTransition(i, isSceneStart, transitionType);
+      const transition: ClipTransition | undefined = planned
+        ? { type: planned.type, duration: planned.duration, ...(planned.direction ? { direction: planned.direction } : {}) }
         : undefined;
+      const transDur = transition?.duration ?? TRANSITION_DURATION;
+
+      const hasIncomingTransition = Boolean(transition);
+      const start = hasIncomingTransition ? roundTime(Math.max(0, shot.start - transDur)) : roundTime(shot.start);
+      const end = roundTime(shot.end);
 
       clips.push({
         id: `footage-${shot.shotId}`,
@@ -167,8 +175,17 @@ export function buildTimeline(input: BuildTimelineInput): TimelineData {
         visible: true,
       });
 
-      
-      if (shot.assetType === "IMAGE") {
+      // Motion design: stills get a gentle Ken Burns / drift so they don't read
+      // as dead frames. VIDEO plays natively (motion "none") — scaling decoded
+      // video per-frame causes shimmer, so we never apply a camera move to it.
+      const motion = planShotMotion({
+        order: shot.order,
+        intent: shot.intent,
+        assetType: shot.assetType,
+        narrativeRole: shot.narrativeRole || "development",
+        durationSec: roundTime(end - shot.start),
+      });
+      if (motion.templateId !== "none") {
         clips.push({
           id: `animation-${shot.shotId}`,
           type: "animation",
@@ -176,11 +193,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineData {
           start: roundTime(shot.start),
           end,
           duration: roundTime(end - shot.start),
-          animation: {
-            templateId: "ken-burns-zoom",
-            
-            params: { startScale: 1.0, endScale: shot.order % 2 === 0 ? 1.18 : 1.1, direction: "center" },
-          },
+          animation: { templateId: motion.templateId, params: motion.params },
         });
       }
     });
@@ -285,12 +298,18 @@ export function buildTimeline(input: BuildTimelineInput): TimelineData {
     });
   }
 
+  // Safety floor: the timeline duration must never be shorter than the content
+  // it lays down, otherwise the render truncates footage/audio. Take the max of
+  // the narration-derived duration and the furthest clip end.
+  const lastClipEnd = clips.reduce((max, c) => Math.max(max, c.end), 0);
+  const finalDuration = roundTime(Math.max(totalDuration, lastClipEnd));
+
   return {
     version: TIMELINE_SCHEMA_VERSION,
     fps: settings.fps,
     width: settings.width,
     height: settings.height,
-    duration: totalDuration,
+    duration: finalDuration,
     audioUrl: input.audioUrl || undefined,
     clips,
     layers: indexLayers(clips),

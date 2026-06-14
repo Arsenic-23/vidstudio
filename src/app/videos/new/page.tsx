@@ -1008,9 +1008,9 @@ export default function NewVideoPage() {
                             <label className="block text-[9px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">Target Script Length</label>
                             <div className="grid grid-cols-3 gap-1.5">
                               {[
-                                { id: "short", label: "Short (~60w)" },
-                                { id: "medium", label: "Medium (~120w)" },
-                                { id: "long", label: "Long (~200w)" }
+                                { id: "short", label: "Short (~110w)" },
+                                { id: "medium", label: "Medium (~280w)" },
+                                { id: "long", label: "Long (~650w)" }
                               ].map((opt) => (
                                 <button
                                   key={opt.id}

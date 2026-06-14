@@ -16,7 +16,7 @@ export const POST = route(async ({ user, params }) => {
   if (!project) throw notFound("Project not found");
   if (!project.script) throw badRequest("Project has no script");
 
-  const scenePlans = await planScenes(project.title, project.script);
+  const { story, scenes: scenePlans } = await planScenes(project.title, project.script);
   if (scenePlans.length === 0) throw badRequest("Script produced no scenes");
 
   
@@ -46,12 +46,24 @@ export const POST = route(async ({ user, params }) => {
               entities: plan.entities as unknown as Prisma.InputJsonValue,
               locations: plan.locations as unknown as Prisma.InputJsonValue,
               mood: plan.mood,
-              metadata: { searchQueries: plan.searchQueries } as Prisma.InputJsonValue,
+              metadata: {
+                searchQueries: plan.searchQueries,
+                brief: plan.brief,
+              } as unknown as Prisma.InputJsonValue,
             },
           })
         );
       }
-      await tx.project.update({ where: { id }, data: { status: "PLANNING" } });
+      // Persist the whole-video understanding model so every downstream stage
+      // (shot planning, retrieval, ranking, validation) shares the same context.
+      const existingMeta = (project.metadata as Record<string, unknown>) || {};
+      await tx.project.update({
+        where: { id },
+        data: {
+          status: "PLANNING",
+          metadata: { ...existingMeta, story } as unknown as Prisma.InputJsonValue,
+        },
+      });
       return scenes;
     },
     

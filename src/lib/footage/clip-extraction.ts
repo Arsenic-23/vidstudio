@@ -60,9 +60,27 @@ interface AssetUsage {
   windows: Array<[number, number]>;
 }
 
+/** Optional context recorded alongside an asset so we can penalize repetition
+ *  along multiple axes — not just the asset URL, but the entity it depicts, the
+ *  visual type, and the source it came from. */
+export interface UsageContext {
+  source?: string;
+  visualType?: string;   // the shot's VisualIntent
+  entities?: string[];
+}
 
+/**
+ * Tracks asset reuse to keep the edit feeling like constant progression.
+ * Penalties are applied along four axes: the exact asset, its source, its visual
+ * type, and the entities it depicts. A viewer should rarely see the same clip,
+ * and shouldn't see five identical-looking shots in a row even from different
+ * clips.
+ */
 export class UsageTracker {
   private map = new Map<string, AssetUsage>();
+  private sourceUse = new Map<string, number>();
+  private typeRecent: string[] = [];      // recent visual types, newest last
+  private entityRecent = new Map<string, number>(); // entity → last order used
 
   private key(url: string): string {
     return url.split("?")[0].replace(/\/+$/, "").toLowerCase();
@@ -76,19 +94,52 @@ export class UsageTracker {
     return this.map.get(this.key(url))?.windows ?? [];
   }
 
-  
-  penalty(url: string, currentOrder: number): number {
+  /**
+   * Repetition penalty for choosing `url` (with optional context) at `order`.
+   * Higher = more strongly discouraged.
+   */
+  penalty(url: string, currentOrder: number, ctx: UsageContext = {}): number {
+    let p = 0;
+
+    // Axis 1: exact asset reuse — the strongest signal.
     const u = this.map.get(this.key(url));
-    if (!u) return 0;
-    let p = 35 + u.count * 25; 
-    const distance = currentOrder - u.lastUsedOrder;
-    if (distance <= 2) p += 40; 
-    else if (distance <= 5) p += 20;
-    else if (distance <= 10) p += 8;
+    if (u) {
+      p += 35 + u.count * 25;
+      const distance = currentOrder - u.lastUsedOrder;
+      if (distance <= 2) p += 40;
+      else if (distance <= 5) p += 20;
+      else if (distance <= 10) p += 8;
+    }
+
+    // Axis 2: source over-use — avoid every shot coming from one provider.
+    if (ctx.source) {
+      const sUse = this.sourceUse.get(ctx.source) || 0;
+      if (sUse > 0) p += Math.min(18, sUse * 2);
+    }
+
+    // Axis 3: visual-type streak — avoid many identical-type shots back to back.
+    if (ctx.visualType) {
+      let streak = 0;
+      for (let i = this.typeRecent.length - 1; i >= 0 && this.typeRecent[i] === ctx.visualType; i--) streak++;
+      if (streak >= 2) p += (streak - 1) * 12;
+    }
+
+    // Axis 4: entity repetition — same subject too recently.
+    if (ctx.entities?.length) {
+      for (const e of ctx.entities) {
+        const last = this.entityRecent.get(e.toLowerCase());
+        if (last != null) {
+          const d = currentOrder - last;
+          if (d <= 1) p += 16;
+          else if (d <= 3) p += 8;
+        }
+      }
+    }
+
     return p;
   }
 
-  record(url: string, order: number, clip: ExtractedClip): void {
+  record(url: string, order: number, clip: ExtractedClip, ctx: UsageContext = {}): void {
     const k = this.key(url);
     const u = this.map.get(k);
     const win: [number, number] = [clip.trimIn, clip.trimOut];
@@ -100,10 +151,27 @@ export class UsageTracker {
     } else {
       this.map.set(k, { count: 1, screenTime: clip.trimOut - clip.trimIn, lastUsedOrder: order, windows: [win] });
     }
+
+    if (ctx.source) this.sourceUse.set(ctx.source, (this.sourceUse.get(ctx.source) || 0) + 1);
+    if (ctx.visualType) {
+      this.typeRecent.push(ctx.visualType);
+      if (this.typeRecent.length > 8) this.typeRecent.shift();
+    }
+    if (ctx.entities?.length) {
+      for (const e of ctx.entities) this.entityRecent.set(e.toLowerCase(), order);
+    }
   }
 
-  
+  /** Number of distinct assets used so far. */
   get distinctCount(): number {
     return this.map.size;
+  }
+
+  /** Recompute usage from a final shot list — used after validation swaps. */
+  reset(): void {
+    this.map.clear();
+    this.sourceUse.clear();
+    this.typeRecent = [];
+    this.entityRecent.clear();
   }
 }

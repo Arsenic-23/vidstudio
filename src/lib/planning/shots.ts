@@ -1,25 +1,58 @@
 
 
-import type { WordTiming } from "@/lib/narration/types";
+/**
+ * Shot-level planning.
+ *
+ * Scene-level planning is not enough — a 20s scene must become 5-7 distinct
+ * shots, each with its own visual instruction. Every shot is classified into a
+ * typed VisualIntent BEFORE retrieval, carries a 5-layer search strategy, and
+ * declares the characteristics a correct asset must have. The global StoryContext
+ * and the scene's VisualBrief are injected so each shot decision is made with
+ * full knowledge of what the video is about.
+ */
 
-export type ShotIntent = "broll" | "map" | "stat" | "document" | "photo";
+import type { WordTiming } from "@/lib/narration/types";
+import {
+  type StoryContext,
+  type VisualBrief,
+  type VisualIntent,
+  type SearchStrategy,
+  type AssetCharacteristics,
+  defaultVisualBrief,
+  emptyStoryContext,
+  intentPrefersVideo,
+  flattenStrategy,
+} from "./intelligence";
+import {
+  classifyVisualIntent,
+  characteristicsFor,
+  buildSearchStrategy,
+} from "./search-strategy";
 
 export interface Shot {
   id: string;
   sceneId: string;
   sceneNumber: number;
-  order: number; 
-  start: number; 
+  order: number;
+  start: number;
   end: number;
   duration: number;
-  text: string; 
+  text: string;
+  /** Typed intent — the retrieval system keys off this. */
+  intent: VisualIntent;
+  /** Human-readable phrase describing what the shot should show. */
   visualIntent: string;
   entities: string[];
   locations: string[];
+  concepts: string[];
+  /** 5-layer search strategy (exact → alternative). */
+  searchStrategy: SearchStrategy;
+  /** Flattened, ordered query list derived from the strategy. */
   searchQueries: string[];
+  requiredAssetCharacteristics: AssetCharacteristics;
   assetType: "VIDEO" | "IMAGE";
-  intent: ShotIntent;
   priority: number;
+  narrativeRole: string;
 }
 
 export interface SceneForShots {
@@ -33,6 +66,8 @@ export interface SceneForShots {
   locations: string[];
   mood: string | null;
   searchQueries: string[];
+  /** Injected editorial intent for this scene. */
+  brief?: VisualBrief;
 }
 
 const MIN_SHOT = 1.5;
@@ -60,141 +95,116 @@ function keywords(text: string, limit = 4): string[] {
   return out;
 }
 
-
+/**
+ * Documentary pacing: aim for frequent, intentional cuts. Denser scenes (lots of
+ * named subjects / facts) get shorter shots so each subject gets its own visual.
+ */
 function targetShotLength(scene: SceneForShots): number {
   const words = scene.text.split(/\s+/).filter(Boolean).length || 1;
   const numbers = (scene.text.match(/\d[\d,.%$]*/g) || []).length;
   const density = (scene.entities.length + scene.locations.length + numbers * 2) / words;
-  
   if (density > 0.22) return 2.2;
   if (density > 0.12) return 2.8;
-  return 3.4;
+  return 3.2;
 }
 
-
-function buildShotQueries(
+/** Which entities/concepts/locations does THIS shot's text actually reference? */
+function localContext(
   shotText: string,
   scene: SceneForShots,
-  intent: ShotIntent
-): { intentPhrase: string; queries: string[] } {
-  const kws = keywords(shotText, 4);
-  const entity = scene.entities[0] || "";
-  const location = scene.locations[0] || "";
-  const topicKw = keywords(scene.text, 2).join(" ");
-  const core = kws.join(" ") || topicKw || scene.searchQueries[0] || "abstract background";
+  story: StoryContext,
+  brief: VisualBrief
+): { entities: string[]; locations: string[]; concepts: string[] } {
+  const lower = shotText.toLowerCase();
+  const pool = [...new Set([...brief.keyEntities, ...scene.entities, ...story.entities])];
 
-  const queries: string[] = [];
-  const push = (q: string) => {
-    const v = q.trim().replace(/\s+/g, " ");
-    if (v.length > 2) queries.push(v);
-  };
+  // Entities explicitly named in this shot win; otherwise inherit the scene's.
+  const named = pool.filter((e) => lower.includes(e.toLowerCase()));
+  const entities = (named.length ? named : brief.keyEntities.length ? brief.keyEntities : scene.entities).slice(0, 4);
 
-  if (intent === "map") {
-    push(`${location || core} map animation aerial`);
-    push(`${location || core} satellite view`);
-    push(`world map ${topicKw}`);
-  } else if (intent === "stat") {
-    push(`${core} statistics chart graph`);
-    push(`stock market graph data visualization`);
-    push(`infographic numbers ${entity}`);
-  } else if (intent === "document") {
-    push(`${core} document paper close up`);
-    push(`newspaper headline ${entity}`);
-    push(`old document archive`);
-  } else if (intent === "photo") {
-    push(`${entity || core} portrait`);
-    push(`${core} ${location}`);
-    push(`${core} photography`);
-  } else {
-    
-    push(core);
-    if (entity) push(`${entity} ${kws.slice(0, 2).join(" ")}`);
-    push(`${core} cinematic b-roll`);
-    if (location) push(`${location} ${kws[0] || ""}`);
-    push(`${topicKw} ${kws[0] || ""}`);
-  }
-  
-  push(core);
+  const locations = scene.locations.filter((l) => lower.includes(l.toLowerCase()));
+  const resolvedLocations = (locations.length ? locations : scene.locations).slice(0, 2);
 
-  const intentPhrase = core;
-  return { intentPhrase, queries: [...new Set(queries)].slice(0, 6) };
+  const concepts = [...new Set([...brief.concepts, ...story.concepts])]
+    .filter((c) => lower.includes(c.toLowerCase()));
+  const resolvedConcepts = (concepts.length ? concepts : brief.concepts).slice(0, 3);
+
+  return { entities, locations: resolvedLocations, concepts: resolvedConcepts };
 }
-
-
-function assignIntents(shotTexts: string[], scene: SceneForShots): ShotIntent[] {
-  const n = shotTexts.length;
-  const intents: ShotIntent[] = new Array(n).fill("broll");
-  if (n <= 1) return intents;
-
-  
-  const supportCount = Math.max(1, Math.round(n * 0.22));
-  
-  const step = n / supportCount;
-  for (let k = 0; k < supportCount; k++) {
-    const idx = Math.min(n - 1, Math.round(k * step + step / 2));
-    const text = shotTexts[idx];
-    if (/\d[\d,.%$]*|percent|million|billion|thousand/i.test(text)) intents[idx] = "stat";
-    else if (scene.locations.length > 0 && /located|country|city|region|world|map|north|south|east|west/i.test(text + " " + scene.text)) intents[idx] = "map";
-    else if (/said|quote|according|statement|report|letter|document|wrote/i.test(text)) intents[idx] = "document";
-    else intents[idx] = "photo";
-  }
-  return intents;
-}
-
 
 export function planSceneShots(
   scene: SceneForShots,
   wordTimings: WordTiming[],
-  startOrder: number
+  startOrder: number,
+  story: StoryContext
 ): Shot[] {
+  const brief = scene.brief || defaultVisualBrief();
   const startIdx = scene.startWord - 1;
   const endIdx = Math.min(scene.endWord - 1, wordTimings.length - 1);
   const sceneWords = wordTimings.slice(Math.max(0, startIdx), endIdx + 1);
+  if (sceneWords.length === 0) return [];
 
   const target = targetShotLength(scene);
 
-  
   type Bucket = { words: WordTiming[]; start: number; end: number };
   const buckets: Bucket[] = [];
+  let cur: WordTiming[] = [];
+  let curStart = sceneWords[0].start;
+  for (const w of sceneWords) {
+    if (cur.length === 0) curStart = w.start;
+    cur.push(w);
+    if (w.end - curStart >= target) {
+      buckets.push({ words: cur, start: curStart, end: w.end });
+      cur = [];
+    }
+  }
+  if (cur.length > 0) buckets.push({ words: cur, start: curStart, end: cur[cur.length - 1].end });
 
-  if (sceneWords.length > 0) {
-    let cur: WordTiming[] = [];
-    let curStart = sceneWords[0].start;
-    for (const w of sceneWords) {
-      if (cur.length === 0) curStart = w.start;
-      cur.push(w);
-      const dur = w.end - curStart;
-      if (dur >= target) {
-        buckets.push({ words: cur, start: curStart, end: w.end });
-        cur = [];
-      }
+  // Merge a too-short trailing bucket back into its neighbor.
+  if (buckets.length >= 2) {
+    const last = buckets[buckets.length - 1];
+    if (last.end - last.start < MIN_SHOT) {
+      const prev = buckets[buckets.length - 2];
+      prev.words.push(...last.words);
+      prev.end = last.end;
+      buckets.pop();
     }
-    if (cur.length > 0) {
-      buckets.push({ words: cur, start: curStart, end: cur[cur.length - 1].end });
-    }
-    
-    if (buckets.length >= 2) {
-      const last = buckets[buckets.length - 1];
-      if (last.end - last.start < MIN_SHOT) {
-        const prev = buckets[buckets.length - 2];
-        prev.words.push(...last.words);
-        prev.end = last.end;
-        buckets.pop();
-      }
-    }
-  } else {
-    
-    
-    return [];
   }
 
-  const shotTexts = buckets.map((b) => b.words.map((w) => w.word).join(" "));
-  const intents = assignIntents(shotTexts, scene);
-
   return buckets.map((b, i) => {
-    const intent = intents[i];
-    const text = shotTexts[i];
-    const { intentPhrase, queries } = buildShotQueries(text, scene, intent);
+    const text = b.words.map((w) => w.word).join(" ");
+    const ctx = localContext(text, scene, story, brief);
+
+    // Classify intent for THIS shot. The first shot of a scene inherits the
+    // director's dominant intent; later shots are classified from their own text
+    // so a scene can move PERSON → TECHNOLOGY → STATISTIC across its shots.
+    const intent: VisualIntent =
+      i === 0
+        ? brief.dominantIntent
+        : classifyVisualIntent(text, ctx, story);
+
+    const strategy = buildSearchStrategy({
+      shotText: text,
+      intent,
+      entities: ctx.entities,
+      locations: ctx.locations,
+      concepts: ctx.concepts,
+      visualGoals: i === 0 ? brief.visualGoals : [],
+      story,
+    });
+    const queries = flattenStrategy(strategy).slice(0, 8);
+    const characteristics = characteristicsFor(intent, ctx, story);
+    // The director's avoid-list hardens the "must avoid" tokens.
+    characteristics.mustAvoid = [
+      ...new Set([...characteristics.mustAvoid, ...brief.visualAvoid.map((s) => s.toLowerCase())]),
+    ].slice(0, 6);
+
+    const phrase =
+      ctx.entities[0] ||
+      brief.visualGoals[0] ||
+      keywords(text, 4).join(" ") ||
+      story.mainTopic;
+
     const duration = Math.max(MIN_SHOT, Math.min(MAX_SHOT, b.end - b.start));
     return {
       id: `shot-${scene.sceneNumber}-${i}`,
@@ -205,25 +215,43 @@ export function planSceneShots(
       end: b.end,
       duration,
       text,
-      visualIntent: intentPhrase,
-      entities: scene.entities,
-      locations: scene.locations,
-      searchQueries: queries,
-      assetType: intent === "broll" ? "VIDEO" : "IMAGE",
       intent,
-      priority: scene.entities.length > 0 ? 2 : 1,
+      visualIntent: phrase,
+      entities: ctx.entities,
+      locations: ctx.locations,
+      concepts: ctx.concepts,
+      searchStrategy: strategy,
+      searchQueries: queries.length ? queries : [phrase],
+      requiredAssetCharacteristics: characteristics,
+      assetType: intentPrefersVideo(intent) ? "VIDEO" : "IMAGE",
+      priority: brief.visualPriority,
+      narrativeRole: brief.narrativeRole,
     };
   });
 }
 
-
-export function planAllShots(scenes: SceneForShots[], wordTimings: WordTiming[]): Shot[] {
+export function planAllShots(
+  scenes: SceneForShots[],
+  wordTimings: WordTiming[],
+  story: StoryContext = emptyStoryContext()
+): Shot[] {
   const shots: Shot[] = [];
   let order = 0;
   for (const scene of scenes) {
-    const sceneShots = planSceneShots(scene, wordTimings, order);
-    
+    const sceneShots = planSceneShots(scene, wordTimings, order, story);
     if (sceneShots.length === 0) {
+      const brief = scene.brief || defaultVisualBrief();
+      const intent = brief.dominantIntent;
+      const ctx = { entities: brief.keyEntities.length ? brief.keyEntities : scene.entities, locations: scene.locations, concepts: brief.concepts };
+      const strategy = buildSearchStrategy({
+        shotText: scene.text,
+        intent,
+        entities: ctx.entities,
+        locations: ctx.locations,
+        concepts: ctx.concepts,
+        visualGoals: brief.visualGoals,
+        story,
+      });
       shots.push({
         id: `shot-${scene.sceneNumber}-0`,
         sceneId: scene.id,
@@ -233,13 +261,17 @@ export function planAllShots(scenes: SceneForShots[], wordTimings: WordTiming[])
         end: FALLBACK_SHOT,
         duration: FALLBACK_SHOT,
         text: scene.text,
-        visualIntent: keywords(scene.text, 4).join(" "),
-        entities: scene.entities,
-        locations: scene.locations,
-        searchQueries: scene.searchQueries.length ? scene.searchQueries : [keywords(scene.text, 4).join(" ")],
-        assetType: "VIDEO",
-        intent: "broll",
-        priority: 1,
+        intent,
+        visualIntent: brief.visualGoals[0] || keywords(scene.text, 4).join(" ") || story.mainTopic,
+        entities: ctx.entities,
+        locations: ctx.locations,
+        concepts: ctx.concepts,
+        searchStrategy: strategy,
+        searchQueries: flattenStrategy(strategy).slice(0, 8),
+        requiredAssetCharacteristics: characteristicsFor(intent, ctx, story),
+        assetType: intentPrefersVideo(intent) ? "VIDEO" : "IMAGE",
+        priority: brief.visualPriority,
+        narrativeRole: brief.narrativeRole,
       });
       order += 1;
       continue;

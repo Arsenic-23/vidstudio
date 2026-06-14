@@ -3,6 +3,15 @@
 import { tokenizeScript, type WordToken } from "@/lib/text/tokenize";
 import { generateText, extractJson } from "@/lib/ai/llm";
 import { createLogger } from "@/lib/logger";
+import { analyzeStory } from "./story";
+import { directScenes, type DirectableScene } from "./visual-director";
+import { buildSearchStrategy } from "./search-strategy";
+import {
+  type StoryContext,
+  type VisualBrief,
+  flattenStrategy,
+  emptyStoryContext,
+} from "./intelligence";
 
 const logger = createLogger("planning");
 
@@ -14,14 +23,22 @@ export type Mood = (typeof MOODS)[number];
 
 export interface ScenePlan {
   scene: number;
-  startWord: number; 
-  endWord: number; 
+  startWord: number;
+  endWord: number;
   text: string;
   visualType: VisualType;
   entities: string[];
   locations: string[];
   mood: Mood;
   searchQueries: string[];
+  /** Per-scene editorial intent from the Visual Director. */
+  brief: VisualBrief;
+}
+
+/** Full output of the planning stage: whole-video understanding + briefed scenes. */
+export interface PlanResult {
+  story: StoryContext;
+  scenes: ScenePlan[];
 }
 
 const TARGET_WORDS = 30;
@@ -80,7 +97,10 @@ function segmentScenes(tokens: WordToken[]): Segment[] {
 
 
 
-function heuristicEnrich(seg: Segment, title: string): Omit<ScenePlan, "scene" | "startWord" | "endWord" | "text"> {
+function heuristicEnrich(
+  seg: Segment,
+  title: string
+): Omit<ScenePlan, "scene" | "startWord" | "endWord" | "text" | "brief"> {
   const text = seg.text;
   const entities = [...new Set(text.match(/[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g) || [])].slice(0, 5);
 
@@ -166,32 +186,101 @@ Rules: MAP for prominent locations, STAT_CARD for numbers/stats, DOCUMENT for qu
 }
 
 
-export async function planScenes(title: string, script: string): Promise<ScenePlan[]> {
+/** Map the director's emotional tone onto the legacy Mood enum for storage. */
+function toneToMood(brief: VisualBrief, fallback: Mood): Mood {
+  switch (brief.emotionalTone) {
+    case "ominous": return "suspense";
+    case "tense": return "dramatic";
+    case "somber": return "dark";
+    case "triumphant":
+    case "hopeful": return "uplifting";
+    case "awe": return "dramatic";
+    case "curious": return "informative";
+    default: return fallback;
+  }
+}
+
+/**
+ * Plan scenes the meaning-first way:
+ *   1. Segment the script into scenes.
+ *   2. Build whole-video understanding (Global Story Intelligence).
+ *   3. Extract entities/locations per scene (AI + heuristic).
+ *   4. Run the Visual Director to get a VisualBrief per scene.
+ *   5. Generate a 5-layer search strategy per scene from that intent.
+ *
+ * Returns the StoryContext alongside the briefed scenes so it can be persisted
+ * and injected into the downstream shot planner and retrieval engine.
+ */
+export async function planScenes(title: string, script: string): Promise<PlanResult> {
   const tokens = tokenizeScript(script);
   const segments = segmentScenes(tokens);
-  if (segments.length === 0) return [];
+  if (segments.length === 0) return { story: emptyStoryContext(title), scenes: [] };
 
-  let aiMeta: Array<Partial<ScenePlan>> | null = null;
-  try {
-    aiMeta = await aiEnrich(title, segments);
-  } catch (err) {
-    logger.warn("ai enrichment failed, using heuristics", { error: (err as Error).message });
-  }
+  // Step 2: whole-video understanding (runs in parallel with per-scene enrich).
+  const [story, aiMeta] = await Promise.all([
+    analyzeStory(title, script),
+    aiEnrich(title, segments).catch((err) => {
+      logger.error("ai enrichment threw, using heuristics", { error: (err as Error).message });
+      return null as Array<Partial<ScenePlan>> | null;
+    }),
+  ]);
+  if (!aiMeta) logger.warn("scene enrichment fell back to heuristics (no usable LLM output)", { scenes: segments.length });
 
-  return segments.map((seg, i) => {
+  // Step 3: resolve entities/locations per scene.
+  const enriched = segments.map((seg, i) => {
     const heuristic = heuristicEnrich(seg, title);
     const ai = aiMeta?.[i];
-    
     return {
-      scene: i + 1,
-      startWord: seg.startWord,
-      endWord: seg.endWord,
-      text: seg.text,
+      seg,
       visualType: ai?.visualType || heuristic.visualType,
       mood: ai?.mood || heuristic.mood,
       entities: ai?.entities?.length ? ai.entities : heuristic.entities,
       locations: ai?.locations?.length ? ai.locations : heuristic.locations,
-      searchQueries: ai?.searchQueries?.length ? ai.searchQueries : heuristic.searchQueries,
     };
   });
+
+  // Step 4: Visual Director — one brief per scene.
+  const directable: DirectableScene[] = enriched.map((e, i) => ({
+    sceneNumber: i + 1,
+    text: e.seg.text,
+    entities: e.entities,
+    locations: e.locations,
+    mood: e.mood,
+  }));
+  const briefs = await directScenes(title, story, directable);
+
+  // Step 5: assemble final plans with a context-grounded search strategy.
+  const scenes: ScenePlan[] = enriched.map((e, i) => {
+    const brief = briefs[i];
+    const strategy = buildSearchStrategy({
+      shotText: e.seg.text,
+      intent: brief.dominantIntent,
+      entities: brief.keyEntities.length ? brief.keyEntities : e.entities,
+      locations: e.locations,
+      concepts: brief.concepts,
+      visualGoals: brief.visualGoals,
+      story,
+    });
+
+    return {
+      scene: i + 1,
+      startWord: e.seg.startWord,
+      endWord: e.seg.endWord,
+      text: e.seg.text,
+      visualType: e.visualType,
+      mood: toneToMood(brief, e.mood),
+      entities: brief.keyEntities.length ? brief.keyEntities : e.entities,
+      locations: e.locations,
+      searchQueries: flattenStrategy(strategy).slice(0, 8),
+      brief,
+    };
+  });
+
+  logger.info("planned scenes with story intelligence", {
+    scenes: scenes.length,
+    topic: story.mainTopic,
+    entities: story.entities.length,
+  });
+
+  return { story, scenes };
 }

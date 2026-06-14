@@ -6,7 +6,8 @@ import { join } from "path";
 import { readFile, mkdir } from "fs/promises";
 import { storage } from "./storage";
 import { createLogger } from "./logger";
-import type { TimelineData } from "./timeline/types";
+import { sanitizeTimelineForRender, type TimelineData } from "./timeline/types";
+import { validateTimelineAssets } from "./render/validate-assets";
 
 const logger = createLogger("render-worker");
 
@@ -51,7 +52,20 @@ export async function processRenderJob(
   const outputPath = join(outputDir, "output.mp4");
   await mkdir(outputDir, { recursive: true });
 
+  // Belt-and-suspenders: strip non-renderable clips again at the worker, in
+  // case this payload arrived from an external dispatcher that didn't sanitize.
+  const { stripped } = sanitizeTimelineForRender(payload.timeline);
+  if (stripped > 0) logger.warn("worker stripped non-renderable clips", { renderId, stripped });
+
   absolutizeTimeline(payload.timeline);
+
+  // Pre-flight reachability probe so a dead/slow URL can never stall the
+  // compositor (delayRender timeout = whole render fails). Unreachable footage
+  // degrades to a neutral fill. Runs on the absolutized URLs.
+  const assetCheck = await validateTimelineAssets(payload.timeline);
+  if (assetCheck.stripped > 0) logger.warn("worker stripped unreachable assets", { renderId, ...assetCheck });
+
+
   const durationInFrames = Math.max(
     1,
     Math.round((payload.timeline?.duration || 1) * payload.settings.fps)

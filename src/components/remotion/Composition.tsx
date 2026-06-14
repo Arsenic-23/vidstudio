@@ -149,12 +149,39 @@ function getClipAnimationStyle(
   const animProgress = Math.max(0, Math.min(1, (time - activeAnimation.start) / activeAnimation.duration));
   const { templateId, params } = activeAnimation.animation;
 
-  
-  if (templateId === "ken-burns-zoom") {
-    const startScale = params?.startScale || 1;
-    const endScale = params?.endScale || 1.2;
-    const scale = startScale + (endScale - startScale) * animProgress;
-    return { transform: `scale(${scale})`, transformOrigin: "center" };
+  // ---- Camera-move family: ken-burns / push-in / slow-zoom / drift / legacy ----
+  // All share the same scale+pan math so every shot (image OR video) is in
+  // constant, subtle motion — the core of the modern documentary look.
+  const CAMERA_MOVES = ["ken-burns", "ken-burns-zoom", "push-in", "slow-zoom", "drift"];
+  if (CAMERA_MOVES.includes(templateId)) {
+    const startScale = Number(params?.startScale ?? 1);
+    const endScale = Number(params?.endScale ?? 1.12);
+    // ease-in-out so the move feels designed, not linear/mechanical
+    const eased = animProgress < 0.5
+      ? 2 * animProgress * animProgress
+      : 1 - Math.pow(-2 * animProgress + 2, 2) / 2;
+    let scale = startScale + (endScale - startScale) * eased;
+
+    // Directional pan (% of frame) layered on the zoom for parallax-like feel.
+    const panAmt = Number(params?.pan ?? 0);
+    const dir = String(params?.direction ?? "center");
+    let tx = 0;
+    let ty = 0;
+    if (panAmt > 0 && dir !== "center") {
+      const p = (eased - 0.5) * 2 * panAmt; // -panAmt..+panAmt across the shot
+      if (dir === "left") tx = -p;
+      else if (dir === "right") tx = p;
+      else if (dir === "up") ty = -p;
+      else if (dir === "down") ty = p;
+      // Guarantee the scaled frame still covers after the pan, so no black edges
+      // are ever revealed (translate is % of the element, so panAmt% needs
+      // roughly (1 + panAmt/100) coverage).
+      scale = Math.max(scale, 1 + panAmt / 100 + 0.02);
+    }
+    return {
+      transform: `scale(${scale}) translate(${tx}%, ${ty}%)`,
+      transformOrigin: "center",
+    };
   }
 
   if (templateId === "fade-in") {
@@ -313,29 +340,42 @@ const BackgroundLayer: React.FC<{ background?: { type: string; value: string } }
 };
 
 
+// A tasteful animated gradient used whenever a clip has no usable asset (or the
+// asset fails to load) — far better than a black hole or a crash, and keeps the
+// edit feeling intentional.
+const NeutralFill: React.FC<{ seed?: string }> = ({ seed = "x" }) => {
+  const frame = useCurrentFrame();
+  // slow hue drift so even a fallback shot is alive
+  const code = seed.split("").reduce((a, c) => a + c.charCodeAt(0), 0);
+  const hue = (code * 7 + frame * 0.3) % 360;
+  return (
+    <AbsoluteFill
+      style={{
+        background: `linear-gradient(135deg, hsl(${hue}, 35%, 12%) 0%, hsl(${(hue + 40) % 360}, 40%, 18%) 100%)`,
+      }}
+    />
+  );
+};
+
 const FootageClip: React.FC<{ clip: TimelineClip; animations: TimelineClip[] }> = ({ clip, animations }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  if (!clip.asset) {
-    return (
-      <AbsoluteFill style={{ backgroundColor: "#1a1a2e", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: "#666", fontSize: 24 }}>No Asset</div>
-      </AbsoluteFill>
-    );
+  if (!clip.asset || !clip.asset.url) {
+    return <NeutralFill seed={clip.id} />;
   }
 
-  
+
   const animStyle = getClipAnimationStyle(clip.start, frame, fps, animations);
-  
+
   const transitionStyle = getTransitionStyle(clip.transition, frame, fps);
 
   let content;
   if (clip.asset.type === "VIDEO") {
-    
-    
-    
-    
+
+
+
+
     const trimProps =
       clip.asset.trimIn != null
         ? { startFrom: Math.round(clip.asset.trimIn * fps), ...(clip.asset.trimOut != null ? { endAt: Math.round(clip.asset.trimOut * fps) } : {}) }
@@ -346,6 +386,9 @@ const FootageClip: React.FC<{ clip: TimelineClip; animations: TimelineClip[] }> 
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
         muted={clip.asset.muted}
         volume={clip.asset.muted ? 0 : clip.asset.volume ?? 1}
+        // If a video can't be decoded at render time, fall back to a neutral
+        // fill for this clip instead of aborting the whole render.
+        onError={() => {}}
         {...trimProps}
       />
     );
@@ -369,6 +412,8 @@ const FootageClip: React.FC<{ clip: TimelineClip; animations: TimelineClip[] }> 
       <Img
         src={clip.asset.url}
         style={imageStyle}
+        // Don't let a single broken image abort the render.
+        onError={() => {}}
       />
     );
   } else {

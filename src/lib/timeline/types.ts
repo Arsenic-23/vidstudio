@@ -112,3 +112,53 @@ export function indexLayers(clips: TimelineClip[]): TimelineLayers {
 export function roundTime(t: number): number {
   return Math.round(t * 1000) / 1000;
 }
+
+
+// ---------------------------------------------------------------------------
+// Render safety
+// ---------------------------------------------------------------------------
+
+const NON_RENDERABLE_HOST = /(?:^|\.)(?:youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com)$/i;
+const PAGE_PATH = /\/(?:watch|embed|video|shorts|playlist)\b/i;
+const MEDIA_EXT = /\.(?:mp4|webm|mov|m4v|ogv|jpg|jpeg|png|webp|gif|avif|bmp)(?:[?#]|$)/i;
+
+/**
+ * True only if a clip asset URL points at a directly decodable media file.
+ * Web pages (YouTube/Vimeo watch links, HTML endpoints) crash Remotion's
+ * compositor, so they must be neutralized before rendering.
+ */
+export function isRenderableClipUrl(url: string | undefined | null): url is string {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  let host = "";
+  let pathname = "";
+  try {
+    const u = new URL(url);
+    host = u.hostname;
+    pathname = u.pathname;
+  } catch {
+    return false;
+  }
+  if (NON_RENDERABLE_HOST.test(host)) return false;
+  if (PAGE_PATH.test(pathname) && !MEDIA_EXT.test(pathname)) return false;
+  return true;
+}
+
+/**
+ * Defensive pass over a timeline before rendering: any footage clip whose asset
+ * URL is not directly renderable has its asset stripped, so it degrades to a
+ * neutral fill instead of crashing the entire render. Mutates and returns the
+ * same object. Returns the count of neutralized clips for diagnostics.
+ */
+export function sanitizeTimelineForRender(timeline: TimelineData): { timeline: TimelineData; stripped: number } {
+  let stripped = 0;
+  for (const clip of timeline.clips || []) {
+    if (clip.type !== "footage") continue;
+    if (clip.asset?.url && !isRenderableClipUrl(clip.asset.url)) {
+      clip.asset = undefined;
+      stripped++;
+    }
+  }
+  // keep the layer index consistent with the (possibly) mutated clips
+  timeline.layers = indexLayers(timeline.clips || []);
+  return { timeline, stripped };
+}

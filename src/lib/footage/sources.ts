@@ -2,7 +2,7 @@
 
 import { withTimeout, HttpError } from "@/lib/async";
 import { searchEnvatoElements } from "@/lib/envato-elements";
-import { AssetResult, isUsableUrl } from "./types";
+import { AssetResult, isUsableUrl, isRenderableAssetUrl } from "./types";
 
 async function getJson<T>(url: string, signal: AbortSignal, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, signal });
@@ -10,32 +10,19 @@ async function getJson<T>(url: string, signal: AbortSignal, init?: RequestInit):
   return res.json() as Promise<T>;
 }
 
+/**
+ * YouTube is intentionally disabled as a footage source.
+ *
+ * The YouTube Data API only returns metadata + a `watch?v=` PAGE URL — never a
+ * downloadable video stream. Feeding such a URL to Remotion's compositor crashes
+ * the entire render ("Invalid data found when processing input"). Producing a
+ * renderable clip would require a server-side downloader (e.g. yt-dlp) plus
+ * re-hosting, which we don't run. Until that exists, returning YouTube results
+ * does more harm than good, so this is a no-op.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function searchYouTube(query: string, signal: AbortSignal): Promise<AssetResult[]> {
-  const apiKey = process.env.YOUTUBE_API_KEY;
-  if (!apiKey) return [];
-  const url = new URL("https://www.googleapis.com/youtube/v3/search");
-  url.searchParams.set("part", "snippet");
-  url.searchParams.set("q", `${query} stock footage cinematic`);
-  url.searchParams.set("type", "video");
-  url.searchParams.set("videoLicense", "creativeCommon");
-  url.searchParams.set("videoDuration", "short");
-  url.searchParams.set("maxResults", "5");
-  url.searchParams.set("key", apiKey);
-  interface YtItem {
-    id: { videoId: string };
-    snippet: { title?: string; thumbnails: { high?: { url: string }; default?: { url: string } } };
-  }
-  const data = await getJson<{ items?: YtItem[] }>(url.toString(), signal);
-  return (data.items || []).map((item) => ({
-    url: `https://www.youtube.com/watch?v=${item.id.videoId}`,
-    thumbnailUrl: item.snippet.thumbnails.high?.url || item.snippet.thumbnails.default?.url || "",
-    source: "YOUTUBE",
-    type: "VIDEO" as const,
-    relevanceScore: 65,
-    qualityScore: 70,
-    entityMatchScore: 50,
-    name: item.snippet.title || "",
-  }));
+  return [];
 }
 
 export async function searchGoogleImages(query: string, signal: AbortSignal): Promise<AssetResult[]> {
@@ -69,7 +56,9 @@ export async function searchGoogleImages(query: string, signal: AbortSignal): Pr
       height: item.image?.height,
       name: item.title || "",
     }))
-    .filter((a) => isUsableUrl(a.url));
+    // Google can return links to HTML pages or unsupported formats — keep only
+    // directly decodable image files so renders never choke on them.
+    .filter((a) => isRenderableAssetUrl(a.url));
 }
 
 export async function searchVecteezy(query: string, signal: AbortSignal): Promise<AssetResult[]> {
@@ -273,40 +262,21 @@ export async function generateWithVeo(prompt: string): Promise<AssetResult | nul
 
 
 
-const VIDEO_LIBRARY: Array<{ keywords: string[]; videoUrl: string; thumbnailUrl: string }> = [
-  { keywords: ["tech", "code", "computer", "ai", "data", "digital", "software", "programming", "cyber"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-hands-typing-on-a-computer-keyboard-40534-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400&fit=crop" },
-  { keywords: ["work", "business", "office", "corporate", "finance", "meeting", "money", "economy", "market"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-office-worker-typing-on-a-computer-keyboard-41584-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=400&fit=crop" },
-  { keywords: ["nature", "forest", "water", "green", "sky", "mountain", "river", "tree", "ocean", "sunset"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-stream-in-a-lush-forest-51829-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400&fit=crop" },
-  { keywords: ["city", "street", "building", "traffic", "travel", "urban", "car", "road", "night", "lights"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-aerial-view-of-a-city-at-sunset-51908-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=400&fit=crop" },
-  { keywords: ["people", "person", "human", "crowd", "social", "community", "group", "family"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-group-of-friends-having-fun-at-a-park-4812-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=400&fit=crop" },
-  { keywords: ["health", "medical", "doctor", "hospital", "medicine", "science", "lab", "research"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-scientist-working-in-the-laboratory-4013-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=400&fit=crop" },
-  { keywords: ["education", "school", "learn", "book", "study", "university", "teach", "class"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-young-woman-reading-a-book-on-the-sofa-40966-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=400&fit=crop" },
-  { keywords: ["food", "cook", "kitchen", "eat", "restaurant", "chef", "meal"], videoUrl: "https://assets.mixkit.co/videos/preview/mixkit-top-view-of-a-chef-cooking-a-steak-on-a-grill-41741-large.mp4", thumbnailUrl: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&fit=crop" },
-];
-
+/**
+ * Last-resort keyless stock asset.
+ *
+ * Previously this returned mixkit preview videos, but mixkit now blocks hotlink
+ * fetches (HTTP 403) — those URLs hang Remotion's compositor and FAIL the whole
+ * render. There is no free stock-VIDEO CDN we can rely on without an API key, so
+ * the keyless fallback always returns a reachable still image (picsum, which is
+ * stable and serves 200). A still with a gentle Ken Burns move is a perfectly
+ * acceptable last resort and — critically — never breaks the render. Real
+ * footage from Pexels/Pixabay/Google still wins; this only appears when a shot
+ * found nothing at all. The `isVideo` arg is kept for signature compatibility.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function getKeylessStockAsset(query: string, isVideo: boolean): AssetResult {
-  const q = query.toLowerCase();
-  if (isVideo) {
-    let best = VIDEO_LIBRARY[0];
-    let bestScore = 0;
-    for (const entry of VIDEO_LIBRARY) {
-      const matches = entry.keywords.filter((kw) => q.includes(kw)).length;
-      if (matches > bestScore) { bestScore = matches; best = entry; }
-    }
-    return {
-      url: bestScore > 0 ? best.videoUrl : "https://assets.mixkit.co/videos/preview/mixkit-stream-in-a-lush-forest-51829-large.mp4",
-      thumbnailUrl: bestScore > 0 ? best.thumbnailUrl : "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=400&fit=crop",
-      source: "STOCK",
-      type: "VIDEO",
-      relevanceScore: 20,
-      qualityScore: 60,
-      entityMatchScore: 15,
-      compositeScore: 20,
-      duration: 10,
-      name: `Stock Video: ${query}`,
-    };
-  }
-  const seed = query.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "default";
+  const seed = query.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "default";
   return {
     url: `https://picsum.photos/seed/${seed}/1920/1080`,
     thumbnailUrl: `https://picsum.photos/seed/${seed}/400/225`,

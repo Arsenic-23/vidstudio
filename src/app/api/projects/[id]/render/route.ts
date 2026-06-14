@@ -3,8 +3,12 @@ import { route, notFound, badRequest } from "@/lib/http";
 import { chargeCredits, costFor } from "@/lib/credits";
 import { dispatchRender } from "@/lib/render/dispatch";
 import { storage } from "@/lib/storage";
-import type { TimelineData } from "@/lib/timeline/types";
+import { sanitizeTimelineForRender, type TimelineData } from "@/lib/timeline/types";
+import { validateTimelineAssets } from "@/lib/render/validate-assets";
+import { createLogger } from "@/lib/logger";
 import type { Prisma } from "@prisma/client";
+
+const logger = createLogger("api:render");
 
 
 export const POST = route(async ({ user, params }) => {
@@ -19,13 +23,29 @@ export const POST = route(async ({ user, params }) => {
 
   const timeline = project.timeline.data as unknown as TimelineData;
 
-  
+  // Strip any non-renderable clips (e.g. video-platform page URLs) BEFORE the
+  // render so a single bad asset can't crash the compositor mid-render.
+  const { stripped } = sanitizeTimelineForRender(timeline);
+  if (stripped > 0) logger.warn("stripped non-renderable clips before render", { projectId: id, stripped });
+
+
   for (const clip of timeline.clips || []) {
     if (clip.asset?.url) clip.asset.url = storage.absolutize(clip.asset.url);
   }
   if (timeline.audioUrl) timeline.audioUrl = storage.absolutize(timeline.audioUrl);
 
-  
+  // Pre-flight reachability check: probe every footage URL and strip any that
+  // won't actually fetch (403/404/rate-limited/too slow). Unreachable clips
+  // become a neutral fill instead of hanging the compositor — this is what makes
+  // renders of any length succeed regardless of which CDN is up.
+  const validation = await validateTimelineAssets(timeline);
+  if (validation.stripped > 0) {
+    logger.warn("stripped unreachable assets before render", {
+      projectId: id, stripped: validation.stripped, checked: validation.checked,
+    });
+  }
+
+
   await chargeCredits({
     userId: user.id,
     amount: costFor("render"),

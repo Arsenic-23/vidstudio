@@ -19,13 +19,19 @@ export const POST = route(async ({ user, params }) => {
     where: { id, userId: user.id },
     include: {
       scenes: { orderBy: { sceneNumber: "asc" }, include: { assets: true } },
-      videos: { where: { status: "narrated" }, take: 1 },
+      // Any narrated video, newest first. NOT filtered to status "narrated":
+      // after a render completes the video's status becomes "completed", and we
+      // must still recover its word timings to rebuild the timeline correctly.
+      videos: { orderBy: { updatedAt: "desc" } },
     },
   });
   if (!project) throw notFound("Project not found");
   if (project.scenes.length === 0) throw badRequest("No scenes found. Run scene planning first.");
 
-  const narration = project.videos[0];
+  // Prefer the most recent video that actually carries word timings.
+  const narration =
+    project.videos.find((v) => Array.isArray(v.wordTimings) && (v.wordTimings as unknown[]).length > 0) ||
+    project.videos[0];
   const wordTimings = ((narration?.wordTimings as unknown as WordTiming[]) || []).map((w) => ({
     ...w,
     start: roundTime(w.start),

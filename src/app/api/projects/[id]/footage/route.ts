@@ -2,10 +2,14 @@ import prisma from "@/lib/prisma";
 import { route, notFound, badRequest } from "@/lib/http";
 import { planAllShots, type SceneForShots } from "@/lib/planning/shots";
 import { assembleSceneShots, type ShotAsset } from "@/lib/footage/shot-assembler";
+import { validateAndRepair } from "@/lib/footage/validation";
+import { generateWithVeo } from "@/lib/footage/sources";
+import type { Shot } from "@/lib/planning/shots";
 import { UsageTracker } from "@/lib/footage/clip-extraction";
 import { computeQuality } from "@/lib/footage/quality";
 import type { SourceReport } from "@/lib/footage/types";
 import type { WordTiming } from "@/lib/narration/types";
+import { emptyStoryContext, defaultVisualBrief, type StoryContext, type VisualBrief } from "@/lib/planning/intelligence";
 import { chargeCredits, costFor } from "@/lib/credits";
 import { createLogger } from "@/lib/logger";
 import type { Prisma } from "@prisma/client";
@@ -17,6 +21,54 @@ const SOURCE_ENUM: Record<string, Prisma.AssetCreateInput["source"]> = {
   PIXABAY: "PIXABAY", YOUTUBE: "YOUTUBE", GOOGLE_IMAGES: "GOOGLE_IMAGES", AI_GENERATED: "AI_GENERATED", STOCK: "STOCK",
 };
 
+/** Max Veo generations per video — generation is slow/costly, reserve for the
+ *  most important shots that couldn't be sourced from real footage. */
+const MAX_VEO_PER_VIDEO = 4;
+
+/**
+ * Replace generic STOCK assets on the highest-priority shots with AI-generated
+ * footage so key moments are always intentional. Mutates `shots` in place;
+ * returns how many were generated. No-op without GOOGLE_VEO_API_KEY.
+ */
+async function fillStockGapsWithVeo(
+  shots: ShotAsset[],
+  shotPlans: Map<string, Shot>,
+  story: { mainTopic: string; visualStyle: string[] }
+): Promise<number> {
+  if (!process.env.GOOGLE_VEO_API_KEY) return 0;
+
+  const candidates = shots
+    .map((asset) => ({ asset, shot: shotPlans.get(asset.shotId) }))
+    .filter((x): x is { asset: ShotAsset; shot: Shot } => Boolean(x.shot) && x.asset.source === "STOCK")
+    .sort((a, b) => b.shot.priority - a.shot.priority)
+    .slice(0, MAX_VEO_PER_VIDEO);
+
+  let count = 0;
+  for (const { asset, shot } of candidates) {
+    const style = story.visualStyle.slice(0, 3).join(", ") || "cinematic, documentary";
+    const subject = [shot.visualIntent, ...shot.entities, ...shot.concepts].filter(Boolean).slice(0, 4).join(", ") || shot.text.slice(0, 100);
+    const prompt = `${subject}. ${style}, high quality, 4K, ${shot.intent.toLowerCase()} shot`;
+    try {
+      const veo = await generateWithVeo(prompt);
+      if (!veo) continue;
+      asset.url = veo.url;
+      asset.thumbnailUrl = veo.thumbnailUrl;
+      asset.source = "AI_GENERATED";
+      asset.assetType = "VIDEO";
+      asset.name = veo.name;
+      asset.sourceDuration = veo.duration;
+      asset.trimIn = 0;
+      asset.trimOut = Math.min(veo.duration ?? shot.duration, shot.duration);
+      asset.score = 70;
+      count++;
+    } catch (err) {
+      logger.warn("veo generation failed", { shot: shot.id, error: (err as Error).message });
+    }
+  }
+  if (count > 0) logger.info("veo gap-fill complete", { generated: count });
+  return count;
+}
+
 
 export const POST = route(async ({ user, params }) => {
   const { id } = params;
@@ -25,13 +77,17 @@ export const POST = route(async ({ user, params }) => {
     where: { id, userId: user.id },
     include: {
       scenes: { orderBy: { sceneNumber: "asc" } },
-      videos: { where: { status: "narrated" }, take: 1 },
+      // newest-first; recover timings regardless of post-render status change
+      videos: { orderBy: { updatedAt: "desc" } },
     },
   });
   if (!project) throw notFound("Project not found");
   if (project.scenes.length === 0) throw badRequest("No scenes found. Run scene planning first.");
 
-  const wordTimings = ((project.videos[0]?.wordTimings as unknown as WordTiming[]) || []);
+  const narration =
+    project.videos.find((v) => Array.isArray(v.wordTimings) && (v.wordTimings as unknown[]).length > 0) ||
+    project.videos[0];
+  const wordTimings = ((narration?.wordTimings as unknown as WordTiming[]) || []);
   if (wordTimings.length === 0) throw badRequest("No narration timings. Run narration first.");
 
   await chargeCredits({
@@ -41,13 +97,21 @@ export const POST = route(async ({ user, params }) => {
 
   const startTime = Date.now();
 
-  
-  const scenesForShots: SceneForShots[] = project.scenes.map((s) => ({
-    id: s.id, sceneNumber: s.sceneNumber, text: s.text, startWord: s.startWord, endWord: s.endWord,
-    visualType: s.visualType, entities: (s.entities as string[]) || [], locations: (s.locations as string[]) || [],
-    mood: s.mood, searchQueries: ((s.metadata as { searchQueries?: string[] })?.searchQueries) || [],
-  }));
-  const allShots = planAllShots(scenesForShots, wordTimings);
+  // Recover the whole-video understanding model produced during planning so the
+  // shot planner, retrieval, ranking and validation all share the same context.
+  const projectMeta = (project.metadata as Record<string, unknown>) || {};
+  const story: StoryContext = (projectMeta.story as StoryContext) || emptyStoryContext(project.title);
+
+  const scenesForShots: SceneForShots[] = project.scenes.map((s) => {
+    const meta = (s.metadata as { searchQueries?: string[]; brief?: VisualBrief }) || {};
+    return {
+      id: s.id, sceneNumber: s.sceneNumber, text: s.text, startWord: s.startWord, endWord: s.endWord,
+      visualType: s.visualType, entities: (s.entities as string[]) || [], locations: (s.locations as string[]) || [],
+      mood: s.mood, searchQueries: meta.searchQueries || [],
+      brief: meta.brief || defaultVisualBrief(),
+    };
+  });
+  const allShots = planAllShots(scenesForShots, wordTimings, story);
 
   
   const tracker = new UsageTracker();
@@ -60,7 +124,12 @@ export const POST = route(async ({ user, params }) => {
 
   const assembledShots: ShotAsset[] = [];
   const aggregated: Record<string, SourceReport> = {};
-  
+  // Keep each scene's candidate pool + shot plans so the validation engine can
+  // re-rank and swap in a better asset without re-searching.
+  const poolByScene = new Map<number, import("@/lib/footage/types").AssetResult[]>();
+  const shotPlanById = new Map<string, (typeof allShots)[number]>();
+  for (const s of allShots) shotPlanById.set(s.id, s);
+
   for (const scene of project.scenes) {
     const shots = shotsByScene.get(scene.sceneNumber) || [];
     if (shots.length === 0) continue;
@@ -72,6 +141,7 @@ export const POST = route(async ({ user, params }) => {
       continue;
     }
     assembledShots.push(...result.shots);
+    poolByScene.set(scene.sceneNumber, result.pool);
     for (const d of result.diagnostics) {
       if (!aggregated[d.source]) aggregated[d.source] = { ...d };
       else {
@@ -82,7 +152,22 @@ export const POST = route(async ({ user, params }) => {
     }
   }
 
-  
+  // Visual Validation Engine: a second AI review of every shot's narration vs
+  // selected asset. Low-relevance matches are auto-replaced from the pool before
+  // they ever reach the timeline.
+  const validation = await validateAndRepair({
+    shots: assembledShots,
+    shotPlans: shotPlanById,
+    poolByScene,
+    tracker,
+    story,
+  });
+
+  // Last-resort generation: any high-priority shot still stuck on generic STOCK
+  // gets an AI-generated clip (Google Veo) so the most important moments are
+  // never filler. No-op when GOOGLE_VEO_API_KEY is unset.
+  const generated = await fillStockGapsWithVeo(assembledShots, shotPlanById, story);
+
   const quality = computeQuality(assembledShots);
 
   
@@ -114,7 +199,12 @@ export const POST = route(async ({ user, params }) => {
         where: { id },
         data: {
           status: "FOOTAGE",
-          metadata: { ...existingMeta, shots: assembledShots, quality } as unknown as Prisma.InputJsonValue,
+          metadata: {
+            ...existingMeta,
+            shots: assembledShots,
+            quality,
+            validation: validation.summary,
+          } as unknown as Prisma.InputJsonValue,
         },
       });
     },
@@ -124,6 +214,8 @@ export const POST = route(async ({ user, params }) => {
   logger.info("footage assembled", {
     projectId: id, scenes: project.scenes.length, shots: assembledShots.length,
     qualityScore: quality.score, distinct: new Set(assembledShots.map((s) => s.url)).size,
+    replaced: validation.summary.replaced, avgRelevance: validation.summary.avgRelevance,
+    veoGenerated: generated,
   });
 
   return {
@@ -131,6 +223,8 @@ export const POST = route(async ({ user, params }) => {
     totalShots: assembledShots.length,
     distinctAssets: new Set(assembledShots.map((s) => s.url)).size,
     quality,
+    validation: validation.summary,
+    veoGenerated: generated,
     totalDurationMs: Date.now() - startTime,
     sourceDiagnostics: Object.values(aggregated),
     
