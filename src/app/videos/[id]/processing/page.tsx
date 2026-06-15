@@ -168,9 +168,14 @@ export default function ProcessingPage() {
 
   return (
     <div className="relative min-h-screen flex items-center justify-center bg-background overflow-hidden p-4">
-      {}
+      {/* Background image & gradients */}
+      <div 
+        className="absolute inset-0 z-0 bg-contain bg-center bg-no-repeat opacity-100"
+        style={{ backgroundImage: "url('/terminal_log.jpeg')" }}
+      />
+      <div className="absolute inset-0 z-0 bg-black/40 backdrop-blur-[2px]" />
       <div className="absolute inset-0 z-0">
-        <div className="absolute top-[-25%] left-[-25%] w-[65%] h-[65%] rounded-full bg-primary/10 blur-[130px] animate-pulse duration-[7s]" />
+        <div className="absolute top-[-25%] left-[-25%] w-[65%] h-[65%] rounded-full bg-primary/15 blur-[130px] animate-pulse duration-[7s]" />
         <div className="absolute bottom-[-25%] right-[-25%] w-[65%] h-[65%] rounded-full bg-primary/5 blur-[130px] animate-pulse duration-[9s]" />
         <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_75%,transparent_100%)] opacity-5" />
       </div>

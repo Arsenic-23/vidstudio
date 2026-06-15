@@ -23,12 +23,17 @@ const SYSTEM_PROMPT =
   "Follow these rules strictly:\n" +
   "1. Structure the piece as a story: open with a HOOK that creates curiosity, build CONTEXT, " +
   "develop the core narrative with EVIDENCE, reach a TURN or climax, then a short RESOLUTION.\n" +
-  "2. Be concrete. Name real people, companies, products, places, dates and numbers wherever " +
-  "possible — these are what make documentary visuals possible. Avoid vague generalities.\n" +
+  "2. Be HYPER-CONCRETE. Every 2-3 sentences MUST contain at least one searchable visual noun — " +
+  "a named person, a named place, a named product, a named building, a specific number or date. " +
+  "These nouns are what a footage team uses to find the right clip. " +
+  "BAD: 'The company grew rapidly.' " +
+  "GOOD: 'Inside Apple Park in Cupertino, Tim Cook unveiled the iPhone 15 to a packed auditorium.'\n" +
   "3. Write in flowing, narratable prose. Vary sentence length for rhythm.\n" +
   "4. Output ONLY the spoken narration. NO scene numbers, camera directions, headings, " +
   "timestamps, speaker labels (e.g. 'Narrator:'), markdown, stage cues, or bullet points.\n" +
-  "5. Do not include a title line — just the narration itself.";
+  "5. Do not include a title line — just the narration itself.\n" +
+  "6. Every sentence should paint a picture. Ask yourself: 'Can a video editor find a clip for this?' " +
+  "If the answer is no, rewrite with a more concrete subject.";
 
 interface LengthSpec {
   words: string;

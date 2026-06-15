@@ -34,6 +34,10 @@ interface Project {
     wordCount?: number;
     cost?: number;
   };
+  videos?: {
+    duration: number | null;
+    thumbnailUrl: string | null;
+  }[];
 }
 
 export default function DashboardPage() {
@@ -121,7 +125,10 @@ export default function DashboardPage() {
     const processing = projects.filter((p) => p.status === "PLANNING" || p.status === "RENDERING").length;
     const queue = projects.filter((p) => p.status === "RENDERING").length;
     
-    const totalDuration = projects.reduce((acc, p) => acc + (p.estimation?.duration || 0), 0);
+    const totalDuration = projects.reduce((acc, p) => {
+      const dur = p.videos?.[0]?.duration || p.estimation?.duration || 0;
+      return acc + dur;
+    }, 0);
     const renderHours = (totalDuration / 60 + completed * 0.1).toFixed(1);
 
     return { total, completed, processing, queue, renderHours };
@@ -351,9 +358,12 @@ export default function DashboardPage() {
                           </span>
                         </td>
                         <td className="py-3 px-5 text-xs text-muted-foreground/80 font-mono">
-                          {project.estimation?.duration
-                            ? `${Math.floor(project.estimation.duration / 60)}m ${Math.floor(project.estimation.duration % 60)}s`
-                            : "0s"}
+                          {(() => {
+                            const dur = project.videos?.[0]?.duration || project.estimation?.duration;
+                            return dur
+                              ? `${Math.floor(dur / 60)}m ${Math.floor(dur % 60)}s`
+                              : "0s";
+                          })()}
                         </td>
                         <td className="py-3 px-5 text-xs text-muted-foreground/50">
                           {new Date(project.createdAt).toLocaleDateString(undefined, {

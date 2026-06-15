@@ -30,9 +30,10 @@ export const POST = route(async ({ user, params }) => {
 
   let result;
   try {
+    const isDeepgram = project.voice?.providerId?.startsWith("aura-");
     result = await generateNarration({
       script: project.script,
-      provider: project.voice?.provider ?? null,
+      provider: isDeepgram ? "DEEPGRAM" : (project.voice?.provider ?? null),
       voiceProviderId: project.voice?.providerId ?? null,
     });
   } catch (err) {

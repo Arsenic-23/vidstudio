@@ -74,7 +74,7 @@ export interface BuildTimelineInput {
 
 const DEFAULT_TRANSITION: TransitionType = "dissolve";
 const TRANSITION_DURATION = 0.5;
-const CAPTION_GROUP_SIZE = 6;
+const CAPTION_GROUP_SIZE = 4;
 const FALLBACK_SCENE_SECONDS = 6;
 
 
@@ -236,8 +236,8 @@ export function buildTimeline(input: BuildTimelineInput): TimelineData {
           end: clip.end,
           duration: clip.duration,
           animation: {
-            templateId: "ken-burns-zoom",
-            params: { startScale: 1.0, endScale: 1.15, direction: "center" },
+            templateId: "slow-zoom",
+            params: { startScale: 1.0, endScale: 1.06 },
           },
         });
       }

@@ -38,9 +38,27 @@ export async function applyRenderStatus(renderId: string, update: RenderStatusUp
     data.completedAt = new Date();
     data.progress = 100;
     const project = await prisma.project.update({ where: { id: render.projectId }, data: { status: "COMPLETED" } });
+    
+    // Find the first scene asset with a valid thumbnail
+    const firstAsset = await prisma.asset.findFirst({
+      where: {
+        scene: { projectId: render.projectId },
+        type: { in: ["IMAGE", "VIDEO"] },
+        thumbnailUrl: { not: "" }
+      },
+      orderBy: {
+        scene: { sceneNumber: "asc" }
+      }
+    });
+
     await prisma.video.updateMany({
       where: { projectId: render.projectId },
-      data: { outputUrl: update.outputUrl, status: "completed" },
+      data: { 
+        outputUrl: update.outputUrl, 
+        status: "completed",
+        thumbnailUrl: firstAsset?.thumbnailUrl || null,
+        duration: update.duration || null
+      },
     });
     await createNotification(render.userId, "Video Rendered", `"${project.title}" finished rendering.`, "success");
   }

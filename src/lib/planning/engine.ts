@@ -41,8 +41,10 @@ export interface PlanResult {
   scenes: ScenePlan[];
 }
 
-const TARGET_WORDS = 30;
-const MAX_WORDS = 48;
+// YouTube-style pacing: ~4-6 seconds per shot at 150 WPM speaking rate.
+// This forces fast, visually-dense cuts like MagnatesMedia / Johnny Harris.
+const TARGET_WORDS = 14;
+const MAX_WORDS = 22;
 
 interface Segment {
   startWord: number;

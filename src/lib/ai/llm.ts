@@ -2,6 +2,7 @@
 
 import { withTimeout, retry, HttpError } from "@/lib/async";
 import { createLogger } from "@/lib/logger";
+import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
 
 const logger = createLogger("llm");
 
@@ -19,7 +20,7 @@ export interface LlmRequest {
   timeoutMs?: number;
 }
 
-export type LlmProvider = "ollama" | "anthropic" | "gemini";
+export type LlmProvider = "ollama" | "anthropic" | "gemini" | "bedrock";
 
 export interface LlmResponse {
   text: string;
@@ -28,6 +29,7 @@ export interface LlmResponse {
 
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+const BEDROCK_MODEL_ID = process.env.BEDROCK_MODEL_ID || "us.anthropic.claude-sonnet-4-6";
 
 async function callOllama(req: LlmRequest): Promise<string | null> {
   const ollamaUrl = process.env.OLLAMA_URL;
@@ -71,6 +73,54 @@ async function callOllama(req: LlmRequest): Promise<string | null> {
     logger.error("ollama call failed", { url: ollamaUrl, model, reason, ms: Date.now() - startedAt });
     return null;
   }
+}
+
+async function callBedrock(req: LlmRequest): Promise<string | null> {
+  const region = process.env.AWS_REGION;
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
+
+  if (!region || !accessKeyId || !secretAccessKey) return null;
+
+  return retry(
+    async () => {
+      const client = new BedrockRuntimeClient({
+        region,
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+      });
+
+      const payload = {
+        anthropic_version: "bedrock-2023-05-31",
+        max_tokens: req.maxTokens ?? 2048,
+        messages: req.messages,
+        ...(req.system ? { system: req.system } : {}),
+      };
+
+      const command = new InvokeModelCommand({
+        modelId: BEDROCK_MODEL_ID,
+        contentType: "application/json",
+        accept: "application/json",
+        body: JSON.stringify(payload),
+      });
+
+      const response = await withTimeout(
+        async () => client.send(command),
+        req.timeoutMs ?? 60_000,
+        "bedrock"
+      );
+
+      const responseBody = JSON.parse(new TextDecoder().decode(response.body));
+      const text = responseBody?.content?.[0]?.text?.trim();
+      return text || null;
+    },
+    { attempts: 2, label: "bedrock" }
+  ).catch((err) => {
+    logger.error("bedrock call failed", { error: (err as Error).message });
+    return null;
+  });
 }
 
 async function callAnthropic(req: LlmRequest): Promise<string | null> {
@@ -184,11 +234,16 @@ export async function generateText(req: LlmRequest): Promise<LlmResponse | null>
   // Which providers are configured ("in use") this call.
   const configured = {
     ollama: !!process.env.OLLAMA_URL,
+    bedrock: !!(process.env.AWS_REGION && process.env.AWS_ACCESS_KEY_ID),
     anthropic: !!process.env.ANTHROPIC_API_KEY,
     gemini: !!(process.env.GOOGLE_AI_API_KEY || process.env.GEMINI_API_KEY),
   };
 
-  // Local model first (free, private), then the strongest available cloud model.
+  // Highest quality cloud model first.
+  const bedrock = await callBedrock(req);
+  if (bedrock) return { text: bedrock, provider: "bedrock" };
+
+  // Fallback to local model.
   const ollama = await callOllama(req);
   if (ollama) return { text: ollama, provider: "ollama" };
 

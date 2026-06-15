@@ -135,7 +135,7 @@ export const POST = route(async ({ user, params }) => {
     if (shots.length === 0) continue;
     let result;
     try {
-      result = await assembleSceneShots(shots, tracker);
+      result = await assembleSceneShots(shots, tracker, story);
     } catch (err) {
       logger.error("scene assembly failed", { scene: scene.sceneNumber, error: (err as Error).message });
       continue;

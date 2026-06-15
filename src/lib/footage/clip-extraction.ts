@@ -101,14 +101,14 @@ export class UsageTracker {
   penalty(url: string, currentOrder: number, ctx: UsageContext = {}): number {
     let p = 0;
 
-    // Axis 1: exact asset reuse — the strongest signal.
+    // Axis 1: exact asset reuse — PROHIBITIVE. No image/video should ever repeat.
     const u = this.map.get(this.key(url));
     if (u) {
-      p += 35 + u.count * 25;
+      p += 80 + u.count * 50;
       const distance = currentOrder - u.lastUsedOrder;
-      if (distance <= 2) p += 40;
-      else if (distance <= 5) p += 20;
-      else if (distance <= 10) p += 8;
+      if (distance <= 2) p += 60;
+      else if (distance <= 5) p += 35;
+      else if (distance <= 10) p += 15;
     }
 
     // Axis 2: source over-use — avoid every shot coming from one provider.

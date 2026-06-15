@@ -22,7 +22,6 @@ import {
   searchPixabay,
   searchPexelsPhotos,
   searchPixabayImages,
-  searchVecteezy,
   searchGoogleImages,
   searchEnvato,
   searchYouTube,
@@ -30,7 +29,7 @@ import {
 } from "./sources";
 import { extractClip, UsageTracker, type ExtractedClip } from "./clip-extraction";
 import type { Shot } from "@/lib/planning/shots";
-import type { AssetCharacteristics } from "@/lib/planning/intelligence";
+import type { AssetCharacteristics, StoryContext } from "@/lib/planning/intelligence";
 
 const logger = createLogger("shots");
 
@@ -114,7 +113,10 @@ function dedupe(assets: AssetResult[]): AssetResult[] {
  * layers of each shot's search strategy (exact/related), then back-fill with the
  * wider layers, so the pool is dense with on-topic assets before generic ones.
  */
-async function collectCandidates(shots: Shot[]): Promise<{ pool: AssetResult[]; diagnostics: SourceReport[] }> {
+async function collectCandidates(
+  shots: Shot[],
+  story?: StoryContext
+): Promise<{ pool: AssetResult[]; diagnostics: SourceReport[] }> {
   // Rank queries by layer priority: a query appearing in an early layer of any
   // shot is more valuable than one only in a late fallback layer.
   const queryScore = new Map<string, number>();
@@ -133,10 +135,31 @@ async function collectCandidates(shots: Shot[]): Promise<{ pool: AssetResult[]; 
       }
     }
   }
-  const queries = [...queryScore.entries()]
+
+  // Inject story global topic/industries/technologies as broad on-topic safety net queries
+  if (story) {
+    const fallbacks = [
+      story.mainTopic,
+      ...story.industries,
+      ...story.technologies,
+    ].filter(Boolean).map((q) => q.toLowerCase());
+    for (const f of fallbacks) {
+      if (!queryScore.has(f)) {
+        queryScore.set(f, 2); // lower priority, but present in the pool
+      }
+    }
+  }
+
+  // Slice queries to 6 to prevent API rate limit floods (Pexels, Pixabay, Google)
+  let queries = [...queryScore.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([q]) => q)
-    .slice(0, 14);
+    .slice(0, 6);
+
+  // Guarantee mainTopic is always searched if not already included
+  if (story?.mainTopic && !queries.includes(story.mainTopic.toLowerCase())) {
+    queries.push(story.mainTopic.toLowerCase());
+  }
 
   const wantsImages = shots.some((s) => s.assetType === "IMAGE");
   const wantsVideo = shots.some((s) => s.assetType === "VIDEO");
@@ -163,7 +186,6 @@ async function collectCandidates(shots: Shot[]): Promise<{ pool: AssetResult[]; 
     if (wantsImages) {
       tasks.push(execSource("PEXELS", (s) => searchPexelsPhotos(q, s), API_TIMEOUT_MS));
       tasks.push(execSource("PIXABAY", (s) => searchPixabayImages(q, s), API_TIMEOUT_MS));
-      tasks.push(execSource("VECTEEZY", (s) => searchVecteezy(q, s), API_TIMEOUT_MS));
       tasks.push(execSource("GOOGLE_IMAGES", (s) => searchGoogleImages(q, s), API_TIMEOUT_MS));
     }
   }
@@ -213,15 +235,15 @@ export function scoreCandidate(asset: AssetResult, shot: Shot): { score: number;
   const name = (asset.name || "").toLowerCase();
   const chars: AssetCharacteristics = shot.requiredAssetCharacteristics;
 
-  // 40% — semantic relevance: similarity of the asset name to the full shot
+  // 50% — semantic relevance: similarity of the asset name to the full shot
   // meaning (intent phrase + entities + concepts + narration text).
   const meaning = `${shot.visualIntent} ${shot.entities.join(" ")} ${shot.concepts.join(" ")} ${chars.setting} ${shot.text}`;
   let semantic = similarity(asset.name || "", meaning) * 100;
   // hard guard: penalize candidates that hit an explicit "avoid" token
-  if (chars.mustAvoid.length && tokenIncludes(name, chars.mustAvoid)) semantic *= 0.4;
-  const semanticPts = (Math.min(100, semantic) / 100) * 40;
+  if (chars.mustAvoid.length && tokenIncludes(name, chars.mustAvoid)) semantic *= 0.3;
+  const semanticPts = (Math.min(100, semantic) / 100) * 50;
 
-  // 20% — entity match: does the asset actually depict the named subject?
+  // 25% — entity match: does the asset actually depict the named subject?
   let entity = 0;
   if (shot.entities.length === 0) {
     entity = 55; // no entity to match → neutral, not penalized
@@ -230,9 +252,9 @@ export function scoreCandidate(asset: AssetResult, shot: Shot): { score: number;
   } else if (tokenIncludes(name, chars.mustInclude)) {
     entity = 70;
   } else {
-    entity = 20;
+    entity = 10; // heavily penalize assets that don't match any entity
   }
-  const entityPts = (entity / 100) * 20;
+  const entityPts = (entity / 100) * 25;
 
   // 10% — location match.
   const location = shot.locations.length === 0 ? 55 : tokenIncludes(name, shot.locations) ? 100 : 25;
@@ -242,12 +264,12 @@ export function scoreCandidate(asset: AssetResult, shot: Shot): { score: number;
   const concept = shot.concepts.length === 0 ? 55 : tokenIncludes(name, shot.concepts) ? 100 : 30;
   const conceptPts = (concept / 100) * 10;
 
-  // 10% — visual quality (resolution + source tier).
+  // 5% — visual quality (resolution + source tier).
   let quality = 40;
   if (asset.width && asset.width >= 1920) quality += 35;
   else if (asset.width && asset.width >= 1280) quality += 18;
   quality += Math.min(25, (SOURCE_TIER[asset.source] ?? 0) * 1.4);
-  const qualityPts = (Math.min(100, quality) / 100) * 10;
+  const qualityPts = (Math.min(100, quality) / 100) * 5;
 
   // 5% — motion quality: right media type + motion expectation.
   let motion = 50;
@@ -260,6 +282,13 @@ export function scoreCandidate(asset: AssetResult, shot: Shot): { score: number;
   const motionPts = (motion / 100) * 5;
 
   let total = semanticPts + entityPts + locationPts + conceptPts + qualityPts + motionPts;
+
+  // Severe penalty for media type mismatch to ensure we get videos when requested
+  if (shot.assetType === "VIDEO" && asset.type === "IMAGE") {
+    total -= 40;
+  } else if (shot.assetType === "IMAGE" && asset.type === "VIDEO") {
+    total -= 10;
+  }
 
   // source guards that aren't about meaning
   if (asset.source === "STOCK") total -= 12;
@@ -298,7 +327,7 @@ export function rankForShot(
         visualType: shot.intent,
         entities: shot.entities,
       });
-      return { asset, score: score - penalty * 0.5, breakdown };
+      return { asset, score: score - penalty * 0.8, breakdown };
     })
     .sort((a, b) => b.score - a.score);
 }
@@ -310,19 +339,26 @@ function assignShots(shots: Shot[], pool: AssetResult[], tracker: UsageTracker):
     const ranked = rankForShot(shot, pool, tracker);
     let chosen = ranked[0];
 
-    // Prefer a fresh asset over a reused one when they're close in score.
+    // ALWAYS prefer a fresh asset over a reused one. For IMAGES, we absolutely
+    // forbid reuse to prevent repetition. For videos, we only reuse if the fresh
+    // candidate scores dramatically lower (40+ points).
     if (chosen && tracker.get(chosen.asset.url)) {
       const fresh = ranked.find((r) => !tracker.get(r.asset.url));
-      if (fresh && fresh.score > chosen.score - 18) chosen = fresh;
+      if (fresh) {
+        const isImage = chosen.asset.type === "IMAGE" || fresh.asset.type === "IMAGE";
+        if (isImage || fresh.score > chosen.score - 40) {
+          chosen = fresh;
+        }
+      }
     }
 
     let assetResult: AssetResult;
     let breakdown: ScoreBreakdown | undefined;
-    if (chosen && chosen.score > 8) {
+    if (chosen && chosen.score > 20) {
       assetResult = chosen.asset;
       breakdown = chosen.breakdown;
     } else {
-      assetResult = getKeylessStockAsset(shot.visualIntent || shot.text, shot.assetType === "VIDEO");
+      assetResult = getKeylessStockAsset(shot.visualIntent || shot.text, shot.assetType === "VIDEO", shot.id);
     }
 
     let clip: ExtractedClip;
@@ -363,11 +399,15 @@ function assignShots(shots: Shot[], pool: AssetResult[], tracker: UsageTracker):
   return out;
 }
 
-export async function assembleSceneShots(shots: Shot[], tracker: UsageTracker): Promise<SceneShotResult> {
+export async function assembleSceneShots(
+  shots: Shot[],
+  tracker: UsageTracker,
+  story?: StoryContext
+): Promise<SceneShotResult> {
   if (shots.length === 0) {
     return { sceneId: "", sceneNumber: 0, shots: [], candidatesFound: 0, pool: [], diagnostics: [] };
   }
-  const { pool, diagnostics } = await collectCandidates(shots);
+  const { pool, diagnostics } = await collectCandidates(shots, story);
   const assigned = assignShots(shots, pool, tracker);
   logger.info("scene shots assembled", {
     scene: shots[0].sceneNumber,

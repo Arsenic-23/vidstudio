@@ -177,14 +177,23 @@ For each scene return:
   "scenePurpose": "why this scene exists in the story",
   "narrativeRole": "one of: hook,context,development,evidence,turn,climax,resolution",
   "emotionalTone": "one of: neutral,curious,tense,ominous,hopeful,triumphant,somber,awe,urgent",
-  "visualGoals": ["concrete subjects to put on screen — specific, not keywords. e.g. 'Nvidia H100 server racks', not 'technology'"],
+  "visualGoals": ["CONCRETE subjects to show on screen — these become SEARCH QUERIES for stock footage APIs. Be SPECIFIC and SEARCHABLE."],
   "visualAvoid": ["things that would be generic, off-topic or wrong to show"],
   "keyEntities": ["entities this scene is actually about"],
   "concepts": ["abstract ideas active in this scene"],
   "visualPriority": 1-5,
   "dominantIntent": "one of: PERSON,COMPANY,PRODUCT,LOCATION,MAP,TIMELINE,FACTORY,PROCESS,TECHNOLOGY,DOCUMENT,STATISTIC,INFOGRAPHIC,EVENT,CONCEPT,ABSTRACT,COMPARISON"
 }
-Rule: if narration says "Nvidia became the backbone of AI training", visualGoals should be like ["GPU clusters","AI datacenters","Nvidia server racks","machine learning infrastructure"] — NEVER ["computer","technology"].`;
+
+CRITICAL RULES FOR visualGoals:
+- These are LITERAL SEARCH QUERIES sent to Pexels/Envato/Pixabay. They must be things those APIs can actually find.
+- GOOD: ["Tesla Gigafactory Nevada", "electric car assembly line", "lithium battery cells", "Elon Musk presentation"]
+- GOOD: ["Wall Street trading floor", "stock market screens", "Federal Reserve building Washington"]
+- BAD: ["innovation", "growth", "technology", "business"] — these return NOTHING useful.
+- Each goal should be 2-5 words, describing a CONCRETE visual scene or object.
+- If narration mentions a person, the goal should be that person's name.
+- If narration mentions a place, the goal should be that place's name.
+- If narration mentions a product, the goal should be that product.`;
 
   const result = await generateText({
     system,

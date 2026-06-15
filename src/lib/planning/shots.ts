@@ -71,7 +71,7 @@ export interface SceneForShots {
 }
 
 const MIN_SHOT = 1.5;
-const MAX_SHOT = 5;
+const MAX_SHOT = 4;
 const FALLBACK_SHOT = 3;
 
 const STOP = new Set([
@@ -103,9 +103,9 @@ function targetShotLength(scene: SceneForShots): number {
   const words = scene.text.split(/\s+/).filter(Boolean).length || 1;
   const numbers = (scene.text.match(/\d[\d,.%$]*/g) || []).length;
   const density = (scene.entities.length + scene.locations.length + numbers * 2) / words;
-  if (density > 0.22) return 2.2;
-  if (density > 0.12) return 2.8;
-  return 3.2;
+  if (density > 0.22) return 2.0;
+  if (density > 0.12) return 2.5;
+  return 3.0;
 }
 
 /** Which entities/concepts/locations does THIS shot's text actually reference? */
@@ -189,7 +189,13 @@ export function planSceneShots(
       entities: ctx.entities,
       locations: ctx.locations,
       concepts: ctx.concepts,
-      visualGoals: i === 0 ? brief.visualGoals : [],
+      // Distribute the director's visual goals across ALL shots in the scene,
+      // cycling through them so each shot gets a different specific goal.
+      // Previously only shot 0 received goals; shots 1+ got nothing and fell
+      // back to generic keywords — the single biggest accuracy killer.
+      visualGoals: brief.visualGoals.length > 0
+        ? [brief.visualGoals[i % brief.visualGoals.length]]
+        : [],
       story,
     });
     const queries = flattenStrategy(strategy).slice(0, 8);

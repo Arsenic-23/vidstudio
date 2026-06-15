@@ -50,6 +50,7 @@ interface Voice {
   id: string;
   name: string;
   provider: string;
+  providerId?: string;
   gender?: string;
   accent?: string;
   previewUrl?: string;
@@ -1089,7 +1090,7 @@ export default function NewVideoPage() {
               {currentVoices.map((voice, idx) => {
                 const Selected = selectedVoice === voice.id;
                 const IsPlaying = playingVoiceId === voice.id;
-                const detailsText = `${voice.provider} · ${voice.gender || "Male"}${voice.accent ? ` (${voice.accent})` : ""}`;
+                const detailsText = `${voice.providerId?.startsWith("aura-") ? "Deepgram" : voice.provider} · ${voice.gender || "Male"}${voice.accent ? ` (${voice.accent})` : ""}`;
                 
                 return (
                   <motion.div

@@ -40,8 +40,7 @@ const KEN_DIRECTIONS = ["center", "left", "right", "up", "down"] as const;
  * stable and adjacent shots differ.
  */
 export function planShotMotion(input: ShotMotionInput): MotionProfile {
-  const { order, intent, assetType } = input;
-  const dir = KEN_DIRECTIONS[order % KEN_DIRECTIONS.length];
+  const { order, assetType } = input;
 
   // VIDEO plays natively. Scaling/panning decoded video frame-by-frame resamples
   // every frame and makes the footage shimmer / look "breaky", so video clips get
@@ -51,21 +50,22 @@ export function planShotMotion(input: ShotMotionInput): MotionProfile {
     return { templateId: "none", params: {} };
   }
 
-  // Data / document / map STILLS: slow, controlled drift — never bouncy.
-  if (["STATISTIC", "INFOGRAPHIC", "DOCUMENT", "TIMELINE", "MAP", "COMPARISON"].includes(intent)) {
-    return { templateId: "drift", params: { startScale: 1.0, endScale: 1.05, direction: dir, pan: 2 } };
-  }
+  // Pure, smooth zoom without any translation/panning (which causes subpixel jitter).
+  // We alternate between zooming in (1.0 -> 1.06) and zooming out (1.06 -> 1.0).
+  const pullOut = order % 2 === 1;
+  const startScale = pullOut ? 1.06 : 1.00;
+  const endScale = pullOut ? 1.00 : 1.06;
 
-  // Other STILLS must move or they read as dead frames — gentle Ken Burns.
-  // Alternate push-in / pull-out so the rhythm breathes. Kept subtle to avoid jitter.
-  const pullOut = order % 3 === 2;
-  const startScale = pullOut ? 1.12 : 1.04;
-  const endScale = pullOut ? 1.02 : 1.12;
-  return { templateId: "ken-burns", params: { startScale, endScale, direction: dir, pan: 4 } };
+  return {
+    templateId: "slow-zoom",
+    params: { startScale, endScale },
+  };
 }
 
-// A curated rotation of transitions — varied but all tasteful for documentary.
-const TRANSITION_CYCLE: TransitionType[] = ["dissolve", "fade", "slide", "dissolve", "wipe", "fade"];
+// Transition cycle uses ONLY transform-free types (opacity / clipPath) so they
+// never conflict with image zoom animations. Slide is excluded because it uses
+// translateX/Y which would fight the image scale transform.
+const TRANSITION_CYCLE: TransitionType[] = ["dissolve", "fade", "wipe", "dissolve", "fade", "wipe"];
 const SLIDE_DIRS = ["left", "right", "up", "down"] as const;
 
 /**

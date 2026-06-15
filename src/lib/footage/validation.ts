@@ -148,9 +148,25 @@ function repairShot(
   tracker: UsageTracker
 ): boolean {
   const ranked = rankForShot(shot, pool, tracker);
-  // Find the best candidate that differs from the current (wrong) pick.
+  // Find the best candidate that differs from the current (wrong) pick AND is fresh (unused).
+  // For IMAGES, we absolutely forbid reuse to prevent repetition.
   const currentKey = current.url.split("?")[0].toLowerCase();
-  const replacement = ranked.find((r) => r.asset.url.split("?")[0].toLowerCase() !== currentKey && r.score > 12);
+  let replacement = ranked.find((r) => {
+    const isImage = r.asset.type === "IMAGE";
+    const unused = !tracker.get(r.asset.url);
+    const notCurrent = r.asset.url.split("?")[0].toLowerCase() !== currentKey;
+    return notCurrent && (isImage ? unused : true) && (!isImage && unused ? true : r.score > 20);
+  });
+
+  // Fallback to reuse for videos ONLY if no fresh alternative exists.
+  if (!replacement) {
+    replacement = ranked.find((r) => {
+      const notCurrent = r.asset.url.split("?")[0].toLowerCase() !== currentKey;
+      const isVideo = r.asset.type === "VIDEO";
+      return notCurrent && isVideo && r.score > 20;
+    });
+  }
+
   if (!replacement) return false;
 
   const asset = replacement.asset;

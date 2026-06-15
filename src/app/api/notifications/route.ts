@@ -56,3 +56,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
+
+export async function DELETE(req: Request) {
+  try {
+    const user = await getSession();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const url = new URL(req.url);
+    const id = url.searchParams.get("id");
+    const all = url.searchParams.get("all") === "true";
+
+    if (all) {
+      await prisma.notification.deleteMany({
+        where: { userId: user.id },
+      });
+    } else if (id) {
+      await prisma.notification.deleteMany({
+        where: { id, userId: user.id },
+      });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete notifications error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

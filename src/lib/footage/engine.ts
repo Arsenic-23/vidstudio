@@ -11,7 +11,6 @@ import {
 } from "./types";
 import {
   searchEnvato,
-  searchVecteezy,
   searchPexels,
   searchPixabay,
   searchYouTube,
@@ -24,7 +23,7 @@ const logger = createLogger("footage");
 
 const API_TIMEOUT_MS = 8_000;
 const SCRAPER_TIMEOUT_MS = 25_000;
-const MIN_ACCEPTABLE_SCORE = 42;
+const MIN_ACCEPTABLE_SCORE = 52;
 
 
 const ENVATO_ANONYMOUS = !process.env.ENVATO_ELEMENTS_EMAIL;
@@ -99,9 +98,9 @@ function rankAssets(assets: AssetResult[], scene: PlanScene): AssetResult[] {
       score += SOURCE_TIER[asset.source] ?? 0;
 
       
-      if (wantsVideo && asset.type === "VIDEO") score += 15;
+      if (wantsVideo && asset.type === "VIDEO") score += 40;
       else if (!wantsVideo && asset.type === "IMAGE") score += 15;
-      else if (wantsVideo && asset.type === "IMAGE") score += 4;
+      else if (wantsVideo && asset.type === "IMAGE") score -= 30;
       else score += 6; 
 
       
@@ -116,9 +115,9 @@ function rankAssets(assets: AssetResult[], scene: PlanScene): AssetResult[] {
         else if (diff <= 10) score += 3;
       }
 
-      
-      if (entities.some((e) => e && name.includes(e))) score += 8;
-      if (locations.some((l) => l && name.includes(l))) score += 6;
+      // Strongly prefer clips that literally name the entity/location in metadata.
+      if (entities.some((e) => e && name.includes(e))) score += 18;
+      if (locations.some((l) => l && name.includes(l))) score += 12;
 
       
       const rawAvg = (asset.relevanceScore + asset.qualityScore + asset.entityMatchScore) / 3;
@@ -144,23 +143,28 @@ function rankAssets(assets: AssetResult[], scene: PlanScene): AssetResult[] {
 function generateQueries(scene: PlanScene): string[] {
   const queries: string[] = [];
   const metadata = scene.metadata as { searchQueries?: string[] } | null;
-  if (metadata?.searchQueries) queries.push(...metadata.searchQueries);
 
-  const [entity] = scene.entities;
-  const [location] = scene.locations;
-  if (entity) {
-    queries.push(`${entity} stock footage`);
-    if (location) queries.push(`${entity} ${location}`);
+  // Trust the AI planner's curated search queries first — they come from the
+  // 5-layer search strategy that was built with full story context.
+  if (metadata?.searchQueries?.length) {
+    queries.push(...metadata.searchQueries);
   }
-  if (location) {
-    queries.push(scene.visualType === "MAP" ? `${location} map aerial satellite` : `${location} cinematic aerial view`);
-  }
-  const mood = scene.mood ? `${scene.mood} ` : "";
-  queries.push(`${mood}${tokens(scene.text).slice(0, 4).join(" ")}`.trim());
-  if (scene.visualType === "STAT_CARD") queries.push(`data visualization infographic ${entity || ""}`.trim());
-  if (scene.visualType === "DOCUMENT") queries.push(`document paper close up ${entity || ""}`.trim());
 
-  return [...new Set(queries.filter((q) => q.length > 2))].slice(0, 5);
+  // Only add supplementary queries if the planner didn't provide enough.
+  if (queries.length < 3) {
+    const [entity] = scene.entities;
+    const [location] = scene.locations;
+    // Clean entity queries — no 'stock footage' or 'cinematic' noise.
+    if (entity) {
+      queries.push(entity);
+      if (location) queries.push(`${entity} ${location}`);
+    }
+    if (location && !entity) {
+      queries.push(location);
+    }
+  }
+
+  return [...new Set(queries.filter((q) => q.length > 2))].slice(0, 8);
 }
 
 function dedupe(assets: AssetResult[]): AssetResult[] {
@@ -220,17 +224,27 @@ export async function findAssetsForScene(scene: PlanScene): Promise<SceneAssetMa
   const prefersVideo = strategy === "video_search";
 
   const tasks: Promise<{ results: AssetResult[]; report: SourceReport }>[] = [];
-  for (const query of queries) {
-    
+
+  // Use the top 3 queries for the main free APIs (instead of all queries
+  // for each source — that causes API floods with diminishing returns).
+  const topQueries = queries.slice(0, 3);
+  for (const query of topQueries) {
     tasks.push(execSource("PEXELS", (s) => searchPexels(query, s), API_TIMEOUT_MS));
     tasks.push(execSource("PIXABAY", (s) => searchPixabay(query, s), API_TIMEOUT_MS));
-    tasks.push(execSource("VECTEEZY", (s) => searchVecteezy(query, s), API_TIMEOUT_MS));
-    tasks.push(execSource("GOOGLE_IMAGES", (s) => searchGoogleImages(query, s), API_TIMEOUT_MS));
   }
-  
-  
-  if (prefersVideo && queries[0]) {
+
+  // Google Images for the most specific query only (usually a named person/entity).
+  if (queries[0]) {
+    tasks.push(execSource("GOOGLE_IMAGES", (s) => searchGoogleImages(queries[0], s), API_TIMEOUT_MS));
+  }
+
+  // ALWAYS search Envato — it has the best quality library. Use the top query.
+  if (queries[0]) {
     tasks.push(execSource("ENVATO_ELEMENTS", (s) => searchEnvato(queries[0], s), SCRAPER_TIMEOUT_MS));
+  }
+
+  // YouTube only for video-preferred scenes.
+  if (prefersVideo && queries[0]) {
     tasks.push(execSource("YOUTUBE", (s) => searchYouTube(queries[0], s), API_TIMEOUT_MS));
   }
 
@@ -276,7 +290,7 @@ export async function findAssetsForScene(scene: PlanScene): Promise<SceneAssetMa
   
   if (!selected) {
     const primary = queries[0] || tokens(scene.text).slice(0, 3).join(" ") || "abstract";
-    selected = getKeylessStockAsset(primary, prefersVideo);
+    selected = getKeylessStockAsset(primary, prefersVideo, scene.id);
     ranked.push(selected);
     diagnostics.push({ source: "STOCK", status: "success", resultCount: 1, durationMs: 0 });
   }

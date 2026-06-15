@@ -137,17 +137,18 @@ function chunkText(text: string, maxChars: number): string[] {
 }
 
 
-async function deepgram(script: string): Promise<{ audio: Uint8Array; timings: RawTiming[] }> {
+async function deepgram(script: string, voiceId?: string | null): Promise<{ audio: Uint8Array; timings: RawTiming[] }> {
   const keys = deepgramKeys();
   if (keys.length === 0) throw new Error("Deepgram not configured");
 
-  
+  const model = voiceId && voiceId.startsWith("aura-") ? voiceId : DEEPGRAM_TTS_MODEL;
+
   const chunks = chunkText(script, DEEPGRAM_MAX_CHARS);
   const speak = async (apiKey: string, text: string): Promise<Uint8Array> =>
     withTimeout(
       async (signal) => {
         const res = await fetch(
-          `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(DEEPGRAM_TTS_MODEL)}`,
+          `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}`,
           {
             method: "POST",
             headers: { Authorization: `Token ${apiKey}`, "Content-Type": "application/json" },
@@ -162,7 +163,6 @@ async function deepgram(script: string): Promise<{ audio: Uint8Array; timings: R
       "deepgram-speak"
     );
 
-  
   let usedKey = keys[0];
   let audioParts: Uint8Array[] | null = null;
   let lastErr: unknown;
@@ -182,7 +182,6 @@ async function deepgram(script: string): Promise<{ audio: Uint8Array; timings: R
 
   const audio = concatBytes(audioParts);
 
-  
   const listenUrl = new URL("https://api.deepgram.com/v1/listen");
   listenUrl.searchParams.set("model", DEEPGRAM_STT_MODEL);
   listenUrl.searchParams.set("punctuate", "true");
@@ -341,7 +340,7 @@ function round(n: number): number {
 
 export interface GenerateNarrationInput {
   script: string;
-  provider?: "ELEVENLABS" | "ABHIBOTS" | null;
+  provider?: "ELEVENLABS" | "ABHIBOTS" | "DEEPGRAM" | "SYNTHETIC" | null;
   voiceProviderId?: string | null;
 }
 
@@ -350,7 +349,7 @@ export async function generateNarration(input: GenerateNarrationInput): Promise<
   const hasEleven = Boolean(process.env.ELEVENLABS_API_KEY);
   const hasAbhi = Boolean(process.env.ABHIBOTS_API_KEY);
 
-  
+  // 1. If provider is ABHIBOTS, try that first.
   if (input.provider === "ABHIBOTS" && hasAbhi) {
     try {
       const { audioUrl, timings, duration } = await abhibots(input.script, input.voiceProviderId || "default");
@@ -366,7 +365,20 @@ export async function generateNarration(input: GenerateNarrationInput): Promise<
     }
   }
 
-  
+  // 2. If provider is DEEPGRAM, try that first.
+  if (input.provider === "DEEPGRAM" && deepgramKeys().length > 0) {
+    try {
+      const { audio, timings } = await deepgram(input.script, input.voiceProviderId);
+      const audioUrl = await storage.upload("audio", `${hash(input.script + "dg")}.mp3`, audio, "audio/mpeg");
+      const aligned = alignToTokens(tokens, timings);
+      logger.info("narration via Deepgram", { duration: aligned[aligned.length - 1]?.end });
+      return { audioUrl, duration: aligned[aligned.length - 1]?.end || 0, wordTimings: aligned, provider: "DEEPGRAM" };
+    } catch (err) {
+      logger.warn("Deepgram failed, trying ElevenLabs/synthetic", { error: (err as Error).message });
+    }
+  }
+
+  // 3. Try ElevenLabs
   if (hasEleven) {
     const candidateVoices = [...new Set([input.voiceProviderId, DEFAULT_ELEVEN_VOICE].filter(Boolean) as string[])];
     for (const voiceId of candidateVoices) {
@@ -384,12 +396,10 @@ export async function generateNarration(input: GenerateNarrationInput): Promise<
     logger.warn("all ElevenLabs attempts failed — trying Deepgram");
   }
 
-  
-  
-  
+  // 4. Try Deepgram as a fallback
   if (deepgramKeys().length > 0) {
     try {
-      const { audio, timings } = await deepgram(input.script);
+      const { audio, timings } = await deepgram(input.script, input.voiceProviderId);
       const audioUrl = await storage.upload("audio", `${hash(input.script + "dg")}.mp3`, audio, "audio/mpeg");
       const aligned = alignToTokens(tokens, timings);
       logger.info("narration via Deepgram", { duration: aligned[aligned.length - 1]?.end });
@@ -399,9 +409,7 @@ export async function generateNarration(input: GenerateNarrationInput): Promise<
     }
   }
 
-  
-  
-  
+  // 5. Fallback to synthetic
   logger.warn("using synthetic narration", { reason: hasEleven ? "tts_failed" : "tts_unconfigured" });
   const timings = syntheticTimings(tokens);
   const aligned = alignToTokens(tokens, timings);

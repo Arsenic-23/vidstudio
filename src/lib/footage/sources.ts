@@ -275,8 +275,9 @@ export async function generateWithVeo(prompt: string): Promise<AssetResult | nul
  * found nothing at all. The `isVideo` arg is kept for signature compatibility.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function getKeylessStockAsset(query: string, isVideo: boolean): AssetResult {
-  const seed = query.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "default";
+export function getKeylessStockAsset(query: string, isVideo: boolean, salt?: string): AssetResult {
+  const baseSeed = query.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) || "default";
+  const seed = salt ? `${baseSeed}-${salt}` : baseSeed;
   return {
     url: `https://picsum.photos/seed/${seed}/1920/1080`,
     thumbnailUrl: `https://picsum.photos/seed/${seed}/400/225`,

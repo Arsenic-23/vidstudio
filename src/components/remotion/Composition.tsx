@@ -155,11 +155,9 @@ function getClipAnimationStyle(
   const CAMERA_MOVES = ["ken-burns", "ken-burns-zoom", "push-in", "slow-zoom", "drift"];
   if (CAMERA_MOVES.includes(templateId)) {
     const startScale = Number(params?.startScale ?? 1);
-    const endScale = Number(params?.endScale ?? 1.12);
-    // ease-in-out so the move feels designed, not linear/mechanical
-    const eased = animProgress < 0.5
-      ? 2 * animProgress * animProgress
-      : 1 - Math.pow(-2 * animProgress + 2, 2) / 2;
+    const endScale = Number(params?.endScale ?? 1.10); // Reduced from 1.12 to 1.10 for subtlety
+    // Use strictly linear motion for documentary pans/zooms to avoid "jerky" acceleration
+    const eased = animProgress;
     let scale = startScale + (endScale - startScale) * eased;
 
     // Directional pan (% of frame) layered on the zoom for parallax-like feel.
@@ -168,7 +166,7 @@ function getClipAnimationStyle(
     let tx = 0;
     let ty = 0;
     if (panAmt > 0 && dir !== "center") {
-      const p = (eased - 0.5) * 2 * panAmt; // -panAmt..+panAmt across the shot
+      const p = eased * panAmt; // Starts at 0 and drifts to panAmt (removes starting frame jump)
       if (dir === "left") tx = -p;
       else if (dir === "right") tx = p;
       else if (dir === "up") ty = -p;
@@ -365,80 +363,100 @@ const FootageClip: React.FC<{ clip: TimelineClip; animations: TimelineClip[] }> 
     return <NeutralFill seed={clip.id} />;
   }
 
-
-  const animStyle = getClipAnimationStyle(clip.start, frame, fps, animations);
-
+  // --- Transition (opacity / clipPath) applied at the outer container ---
   const transitionStyle = getTransitionStyle(clip.transition, frame, fps);
+  const baseOpacity = clip.asset.opacity != null ? clip.asset.opacity / 100 : 1;
+  const transOpacity = transitionStyle.opacity != null ? Number(transitionStyle.opacity) : 1;
+  const finalOpacity = baseOpacity * transOpacity;
 
-  let content;
+  // Transition style WITHOUT transform — transitions use opacity/clipPath only,
+  // so they never conflict with the image animation's scale transform.
+  const safeTransitionStyle: React.CSSProperties = { ...transitionStyle, opacity: finalOpacity };
+  delete safeTransitionStyle.transform; // transitions should not inject transforms
+
+  let content: React.ReactNode;
+
   if (clip.asset.type === "VIDEO") {
-
-
-
-
+    // VIDEOS: Play natively with ZERO animation/transform. The clip's own
+    // motion is the visual — scaling/panning decoded video causes shimmer.
     const trimProps =
       clip.asset.trimIn != null
         ? { startFrom: Math.round(clip.asset.trimIn * fps), ...(clip.asset.trimOut != null ? { endAt: Math.round(clip.asset.trimOut * fps) } : {}) }
         : {};
     content = (
-      <OffthreadVideo
-        src={clip.asset.url}
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        muted={clip.asset.muted}
-        volume={clip.asset.muted ? 0 : clip.asset.volume ?? 1}
-        // If a video can't be decoded at render time, fall back to a neutral
-        // fill for this clip instead of aborting the whole render.
-        onError={() => {}}
-        {...trimProps}
-      />
+      <AbsoluteFill style={{ ...safeTransitionStyle }}>
+        <OffthreadVideo
+          src={clip.asset.url}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          muted={clip.asset.muted}
+          volume={clip.asset.muted ? 0 : clip.asset.volume ?? 1}
+          onError={() => {}}
+          {...trimProps}
+        />
+        <AbsoluteFill
+          style={{
+            background: "linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 35%, rgba(0,0,0,0.3) 100%)",
+            pointerEvents: "none",
+          }}
+        />
+      </AbsoluteFill>
     );
   } else if (clip.asset.type === "IMAGE") {
-    
-    const hasCustomTransform = animStyle.transform !== undefined;
+    // IMAGES: Apply a single, smooth slow-zoom animation. We check for a
+    // matching animation clip first; if none exists, use a simple linear zoom.
+    const animStyle = getClipAnimationStyle(clip.start, frame, fps, animations);
+    const hasAnimClip = animStyle.transform !== undefined;
 
-    const imageStyle: React.CSSProperties = {
-      width: "100%",
-      height: "100%",
-      objectFit: "cover",
-    };
-
-    if (!hasCustomTransform) {
-      const progress = frame / (clip.duration * fps);
-      const scale = 1 + progress * 0.1;
-      imageStyle.transform = `scale(${scale})`;
+    // Single source of truth for the scale transform — either from the
+    // animation clip or the inline fallback, never both.
+    let imageTransform: string;
+    if (hasAnimClip) {
+      imageTransform = animStyle.transform as string;
+    } else {
+      // Simple linear 5% zoom over the clip's duration — smooth, no jitter.
+      const progress = Math.min(1, frame / Math.max(1, clip.duration * fps));
+      const scale = 1 + progress * 0.05;
+      imageTransform = `scale(${scale})`;
     }
 
     content = (
-      <Img
-        src={clip.asset.url}
-        style={imageStyle}
-        // Don't let a single broken image abort the render.
-        onError={() => {}}
-      />
+      <AbsoluteFill style={{ ...safeTransitionStyle }}>
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            overflow: "hidden",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Img
+            src={clip.asset.url}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: imageTransform,
+              transformOrigin: "center",
+              willChange: "transform",
+            }}
+            onError={() => {}}
+          />
+        </div>
+        <AbsoluteFill
+          style={{
+            background: "linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 35%, rgba(0,0,0,0.3) 100%)",
+            pointerEvents: "none",
+          }}
+        />
+      </AbsoluteFill>
     );
   } else {
-    content = null;
+    content = <NeutralFill seed={clip.id} />;
   }
 
-  
-  const baseOpacity = clip.asset.opacity != null ? clip.asset.opacity / 100 : 1;
-  const transOpacity = transitionStyle.opacity != null ? Number(transitionStyle.opacity) : 1;
-  const finalOpacity = baseOpacity * transOpacity;
-
-  return (
-    <AbsoluteFill
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        ...animStyle,
-        ...transitionStyle,
-        opacity: finalOpacity,
-      }}
-    >
-      {content}
-    </AbsoluteFill>
-  );
+  return content;
 };
 
 
@@ -518,36 +536,51 @@ const CaptionClip: React.FC<{ clip: TimelineClip }> = ({ clip }) => {
     <AbsoluteFill
       style={{
         display: "flex",
-        alignItems: "flex-end",
+        alignItems: "center", // Vertically center within the fixed-height container
         justifyContent: "center",
-        padding: "60px 40px",
+        position: "absolute",
+        bottom: "18%", // Position in the lower-middle third
+        left: 0,
+        right: 0,
+        height: "100px", // Fixed height to prevent vertical page-jumps
+        padding: "0 40px",
+        pointerEvents: "none",
       }}
     >
       <div
         style={{
-          background: "rgba(0,0,0,0.7)",
-          borderRadius: "8px",
-          padding: "12px 20px",
           maxWidth: "80%",
           display: "flex",
           flexWrap: "wrap",
-          gap: "6px",
+          gap: "8px 12px",
           justifyContent: "center",
+          alignItems: "center",
         }}
       >
         {clip.caption.words.map((wordData, i) => {
           const isActive = currentTime >= wordData.start && currentTime <= wordData.end;
-          const isPast = currentTime > wordData.end;
+
+          // Compute smooth frame-rate based scale animation to avoid jerky CSS transitions
+          const wordFrame = (currentTime - wordData.start) * fps;
+          const scale = isActive
+            ? 1 + Math.sin(Math.min(1, Math.max(0, wordFrame) / 4) * Math.PI / 2) * 0.12
+            : 1;
 
           return (
             <span
               key={i}
               style={{
-                fontSize: 28,
-                fontWeight: isActive ? 700 : 500,
-                color: isActive ? "#ffd700" : isPast ? "#ccc" : "#fff",
-                transition: "all 0.1s",
-                transform: isActive ? "scale(1.1)" : "scale(1)",
+                fontFamily: "system-ui, -apple-system, sans-serif",
+                fontSize: 26,
+                fontWeight: 800,
+                textTransform: "uppercase",
+                lineHeight: 1.3,
+                letterSpacing: "0.02em",
+                color: isActive ? "#ffd700" : "rgba(255, 255, 255, 0.45)",
+                textShadow: "0px 3px 6px rgba(0,0,0,0.95), 0px 1px 2px rgba(0,0,0,0.6)",
+                transform: `scale(${scale})`,
+                display: "inline-block",
+                willChange: "transform, color",
               }}
             >
               {wordData.word}

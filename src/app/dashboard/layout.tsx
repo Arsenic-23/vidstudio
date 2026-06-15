@@ -20,7 +20,8 @@ import {
   Sparkles,
   Plus,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Trash2
 } from "lucide-react";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -400,9 +401,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     className="absolute right-0 mt-2.5 w-80 rounded-xl border border-border/60 bg-card/95 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)] z-50"
                   >
-                    <h4 className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest mb-3 px-1 font-mono">
-                      Recent Notifications
-                    </h4>
+                    <div className="flex items-center justify-between mb-3 px-1">
+                      <h4 className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest font-mono">
+                        Recent Notifications
+                      </h4>
+                      {notifications.length > 0 && (
+                        <button
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            await fetch("/api/notifications?all=true", { method: "DELETE" });
+                            setNotifications([]);
+                            setUnreadCount(0);
+                          }}
+                          className="text-[9px] font-semibold text-muted-foreground/70 hover:text-destructive transition-colors flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Clear All
+                        </button>
+                      )}
+                    </div>
                     <div className="space-y-2 max-h-60 overflow-y-auto pr-1 select-none">
                       {notifications.length === 0 ? (
                         <div className="text-center py-6 text-[10px] text-muted-foreground/50 italic font-medium">
@@ -412,18 +429,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         notifications.map((notif) => (
                           <div
                             key={notif.id}
-                            className={`p-2.5 border rounded-lg text-xs transition-colors ${
+                            className={`relative group p-2.5 border rounded-lg text-xs transition-colors ${
                               notif.read
                                 ? "bg-secondary/5 border-border/20"
                                 : "bg-secondary/15 border-primary/20 hover:border-primary/40"
                             }`}
                           >
-                            <div className="flex justify-between items-start gap-2">
+                            <div className="flex justify-between items-start gap-2 pr-6">
                               <p className="font-semibold text-foreground leading-normal">{notif.title}</p>
                               {!notif.read && (
                                 <span className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0 mt-1" />
                               )}
                             </div>
+                            <button
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                await fetch(`/api/notifications?id=${notif.id}`, { method: "DELETE" });
+                                setNotifications(prev => prev.filter(n => n.id !== notif.id));
+                              }}
+                              className="absolute top-2 right-2 p-1 text-muted-foreground/40 hover:text-destructive opacity-0 group-hover:opacity-100 transition-all rounded-md hover:bg-destructive/10"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                             <p className="text-muted-foreground text-[10px] mt-0.5 leading-relaxed">{notif.message}</p>
                             <span className="text-[9px] text-muted-foreground/45 mt-1.5 block font-semibold">
                               {formatRelativeTime(notif.createdAt)}

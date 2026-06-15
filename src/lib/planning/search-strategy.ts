@@ -199,33 +199,33 @@ export function buildSearchStrategy(opts: {
   const exact: string[] = [];
   for (const g of visualGoals.slice(0, 3)) exact.push(g);
   if (entity) {
-    exact.push(`${entity} ${qual}`);
+    exact.push(entity);
     if (location) exact.push(`${entity} ${location}`);
   }
-  if (exact.length === 0 && location) exact.push(`${location} ${qual}`);
+  if (exact.length === 0 && location) exact.push(location);
 
   // Layer 2 — closely related entities from the story.
   const related: string[] = [];
   const otherEntities = story.entities.filter((e) => e !== entity).slice(0, 3);
   for (const e of otherEntities) {
-    if (shotText.toLowerCase().includes(e.toLowerCase())) related.push(`${e} ${qual}`);
+    if (shotText.toLowerCase().includes(e.toLowerCase())) related.push(e);
   }
-  for (const p of story.products.slice(0, 2)) related.push(`${p} ${intentQualifier("PRODUCT")}`);
+  for (const p of story.products.slice(0, 2)) related.push(p);
   if (entity && story.companies.includes(entity)) {
     for (const prod of story.products.slice(0, 1)) related.push(`${entity} ${prod}`);
   }
 
   // Layer 3 — the industry / domain.
   const industry: string[] = [];
-  for (const ind of story.industries.slice(0, 2)) industry.push(`${ind} ${qual}`);
-  for (const tech of story.technologies.slice(0, 2)) industry.push(`${tech} ${QUALIFIERS}`);
+  for (const ind of story.industries.slice(0, 2)) industry.push(ind);
+  for (const tech of story.technologies.slice(0, 2)) industry.push(tech);
 
   // Layer 4 — surrounding story context.
   const context: string[] = [];
-  for (const c of concepts.slice(0, 2)) context.push(`${c} ${QUALIFIERS}`);
-  if (story.mainTopic && entity !== story.mainTopic) context.push(`${story.mainTopic} ${qual}`);
+  for (const c of concepts.slice(0, 2)) context.push(c);
+  if (story.mainTopic && entity !== story.mainTopic) context.push(story.mainTopic);
   const style = story.visualStyle[0];
-  if (style) context.push(`${style} ${concepts[0] || story.industries[0] || qual}`);
+  if (style) context.push(`${style} ${concepts[0] || story.industries[0] || ""}`);
 
   // Layer 5 — safe visual alternatives that still match the intent.
   const alternative: string[] = [intentQualifier(intent)];

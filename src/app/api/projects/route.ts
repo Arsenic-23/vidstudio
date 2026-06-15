@@ -22,9 +22,55 @@ export const GET = route(async ({ user }) => {
     include: {
       theme: { select: { name: true } },
       voice: { select: { name: true } },
+      videos: { select: { id: true, duration: true, thumbnailUrl: true, projectId: true } },
       _count: { select: { scenes: true } },
     },
   });
+
+  // Dynamically repair and save missing thumbnails and durations for project videos
+  for (const project of projects) {
+    for (const video of project.videos) {
+      let updated = false;
+      const dataToUpdate: Record<string, any> = {};
+
+      if (!video.thumbnailUrl) {
+        const firstAsset = await prisma.asset.findFirst({
+          where: {
+            scene: { projectId: video.projectId },
+            type: { in: ["IMAGE", "VIDEO"] },
+            thumbnailUrl: { not: "" }
+          },
+          orderBy: {
+            scene: { sceneNumber: "asc" }
+          }
+        });
+        if (firstAsset?.thumbnailUrl) {
+          video.thumbnailUrl = firstAsset.thumbnailUrl;
+          dataToUpdate.thumbnailUrl = firstAsset.thumbnailUrl;
+          updated = true;
+        }
+      }
+
+      if (!video.duration) {
+        const timeline = await prisma.timeline.findUnique({
+          where: { projectId: video.projectId }
+        });
+        if (timeline?.duration) {
+          video.duration = timeline.duration;
+          dataToUpdate.duration = timeline.duration;
+          updated = true;
+        }
+      }
+
+      if (updated) {
+        await prisma.video.update({
+          where: { id: video.id },
+          data: dataToUpdate,
+        }).catch((err) => console.error(`Error repairing video ${video.id} in project GET:`, err));
+      }
+    }
+  }
+
   return { projects };
 });
 
