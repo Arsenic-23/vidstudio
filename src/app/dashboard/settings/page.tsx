@@ -23,7 +23,30 @@ export default function SettingsPage() {
   
   const [profileName, setProfileName] = useState(user?.name || "");
   const [profileMessage, setProfileMessage] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+
+  interface CreditTxn {
+    id: string;
+    amount: number;
+    type: "DEBIT" | "CREDIT" | "REFUND";
+    reason: string;
+    projectId?: string | null;
+    balanceAfter: number;
+    createdAt: string;
+  }
+  const [transactions, setTransactions] = useState<CreditTxn[]>([]);
+  const [creditSummary, setCreditSummary] = useState<{
+    totalSpent: number;
+    totalRefunded: number;
+    totalCredited: number;
+    transactionCount: number;
+  } | null>(null);
+  const [loadingCredits, setLoadingCredits] = useState(false);
   
   
   const [elevenLabsKey, setElevenLabsKey] = useState("");
@@ -50,18 +73,55 @@ export default function SettingsPage() {
     setRenderNodeUrl(nodeUrl);
   }, []);
 
-  const handleUpdateProfile = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profileName.trim()) return;
-    
-    if (user) {
-      setUser({
-        ...user,
-        name: profileName
+  useEffect(() => {
+    if (activeTab !== "billing") return;
+    let cancelled = false;
+    setLoadingCredits(true);
+    fetch("/api/credits?limit=25")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setTransactions(data.transactions || []);
+          setCreditSummary(data.summary || null);
+        }
+      })
+      .catch((err) => console.error("Failed to fetch credit ledger:", err))
+      .finally(() => {
+        if (!cancelled) setLoadingCredits(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
+
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileMessage("");
+    setProfileError("");
+    if (!profileName.trim()) {
+      setProfileError("Name cannot be empty");
+      return;
     }
-    setProfileMessage("Profile updated successfully");
-    setTimeout(() => setProfileMessage(""), 3000);
+
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: profileName.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setProfileError(data.error || "Failed to update profile");
+        return;
+      }
+      if (data.user) {
+        setUser(data.user);
+      }
+      setProfileMessage("Profile updated successfully");
+      setTimeout(() => setProfileMessage(""), 3000);
+    } catch {
+      setProfileError("Network error while updating profile");
+    }
   };
 
   const handleSaveApiKeys = (e: React.FormEvent) => {
@@ -74,10 +134,42 @@ export default function SettingsPage() {
     setTimeout(() => setApiKeysMessage(""), 3000);
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPasswordMessage("Password changed successfully");
-    setTimeout(() => setPasswordMessage(""), 3000);
+    setPasswordMessage("");
+    setPasswordError("");
+    if (!currentPassword || !newPassword) {
+      setPasswordError("Please fill in your current and new password");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError("New password must be at least 8 characters");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New passwords do not match");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPasswordError(data.error || "Failed to update password");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMessage("Password changed successfully");
+      setTimeout(() => setPasswordMessage(""), 3000);
+    } catch {
+      setPasswordError("Network error while changing password");
+    }
   };
 
   return (
@@ -153,7 +245,13 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-2">
-                    <p className="text-xs text-emerald-400 font-semibold">{profileMessage}</p>
+                    <div>
+                      {profileError ? (
+                        <p className="text-xs text-rose-400 font-semibold">{profileError}</p>
+                      ) : (
+                        <p className="text-xs text-emerald-400 font-semibold">{profileMessage}</p>
+                      )}
+                    </div>
                     <Button type="submit" size="sm" className="h-8 text-xs font-semibold px-4">
                       Save Changes
                     </Button>
@@ -173,6 +271,8 @@ export default function SettingsPage() {
                       <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">Current Password</label>
                       <input
                         type="password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
                         className="w-full bg-secondary/15 border border-border/40 hover:border-border/70 px-3 py-2 rounded-lg text-xs text-foreground focus:border-primary/50 outline-none transition-all duration-150"
                         placeholder="••••••••"
                       />
@@ -182,6 +282,8 @@ export default function SettingsPage() {
                         <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">New Password</label>
                         <input
                           type="password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
                           className="w-full bg-secondary/15 border border-border/40 hover:border-border/70 px-3 py-2 rounded-lg text-xs text-foreground focus:border-primary/50 outline-none transition-all duration-150"
                           placeholder="••••••••"
                         />
@@ -190,6 +292,8 @@ export default function SettingsPage() {
                         <label className="text-[10px] font-bold text-muted-foreground/50 uppercase tracking-widest font-mono">Confirm New Password</label>
                         <input
                           type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
                           className="w-full bg-secondary/15 border border-border/40 hover:border-border/70 px-3 py-2 rounded-lg text-xs text-foreground focus:border-primary/50 outline-none transition-all duration-150"
                           placeholder="••••••••"
                         />
@@ -197,7 +301,13 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-2">
-                    <p className="text-xs text-emerald-400 font-semibold">{passwordMessage}</p>
+                    <div>
+                      {passwordError ? (
+                        <p className="text-xs text-rose-400 font-semibold">{passwordError}</p>
+                      ) : (
+                        <p className="text-xs text-emerald-400 font-semibold">{passwordMessage}</p>
+                      )}
+                    </div>
                     <Button type="submit" size="sm" className="h-8 text-xs font-semibold px-4">
                       Update Password
                     </Button>
@@ -337,14 +447,57 @@ export default function SettingsPage() {
               {}
               <Card className="bg-card/30 border border-border/40 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.3)]">
                 <div className="p-6 space-y-4">
-                  <div>
-                    <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono">Billing History</h3>
-                    <p className="text-xs text-muted-foreground/60 mt-1">Download past invoices and review credit top-ups.</p>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono">Credit Ledger</h3>
+                      <p className="text-xs text-muted-foreground/60 mt-1">Audit recent credit charges, refunds, and top-ups.</p>
+                    </div>
+                    {creditSummary && (
+                      <div className="flex items-center gap-3 text-[11px] font-mono">
+                        <span className="text-rose-400">-{creditSummary.totalSpent} spent</span>
+                        <span className="text-emerald-400">+{creditSummary.totalRefunded + creditSummary.totalCredited} added</span>
+                      </div>
+                    )}
                   </div>
-                  
-                  <div className="text-center py-8 px-4 rounded-xl border border-dashed border-border/40 bg-secondary/5 text-xs text-muted-foreground/50">
-                    No billing history or invoices found.
-                  </div>
+
+                  {loadingCredits ? (
+                    <div className="py-8 text-center text-xs text-muted-foreground/60">
+                      Loading credit transactions...
+                    </div>
+                  ) : transactions.length === 0 ? (
+                    <div className="text-center py-8 px-4 rounded-xl border border-dashed border-border/40 bg-secondary/5 text-xs text-muted-foreground/50">
+                      No credit transactions recorded yet.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border/30 rounded-xl border border-border/30 overflow-hidden">
+                      {transactions.map((txn) => (
+                        <div
+                          key={txn.id}
+                          className="flex items-center justify-between px-4 py-3 bg-secondary/10 hover:bg-secondary/20 transition-colors text-xs"
+                        >
+                          <div>
+                            <p className="font-semibold text-white">{txn.reason}</p>
+                            <p className="text-[10px] text-muted-foreground/60 font-mono mt-0.5">
+                              {new Date(txn.createdAt).toLocaleString()}
+                              {txn.projectId ? ` • Project ${txn.projectId.slice(0, 8)}` : ""}
+                            </p>
+                          </div>
+                          <div className="text-right font-mono">
+                            <p
+                              className={`font-bold ${
+                                txn.amount < 0 ? "text-rose-400" : "text-emerald-400"
+                              }`}
+                            >
+                              {txn.amount > 0 ? `+${txn.amount}` : txn.amount}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground/60">
+                              Bal: {txn.balanceAfter}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </Card>
             </>

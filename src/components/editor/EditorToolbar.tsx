@@ -16,7 +16,9 @@ import {
   Save,
   Check,
   Loader2,
+  Captions,
 } from "lucide-react";
+import { generateSrt, generateVtt } from "@/lib/timeline/subtitles";
 
 interface EditorToolbarProps {
   projectId: string;
@@ -78,6 +80,27 @@ export function EditorToolbar({ projectId, onSave }: EditorToolbarProps) {
     const a = document.createElement("a");
     a.href = url;
     a.download = "template.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportSubtitles = (format: "srt" | "vtt") => {
+    const clips = useEditorStore.getState().clips;
+    const content =
+      format === "srt"
+        ? generateSrt(clips, { includeTextOverlays: true })
+        : generateVtt(clips, { includeTextOverlays: true });
+    if (!content.trim()) {
+      alert("No captions or text clips available to export.");
+      return;
+    }
+    const blob = new Blob([content], {
+      type: format === "srt" ? "application/x-subrip" : "text/vtt",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `subtitles.${format}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -208,6 +231,22 @@ export function EditorToolbar({ projectId, onSave }: EditorToolbarProps) {
         >
           <FileText className="w-3.5 h-3.5" />
           <span>Transcript</span>
+        </button>
+        <button
+          onClick={() => handleExportSubtitles("srt")}
+          className="px-3 py-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground border border-border bg-secondary/20 hover:bg-secondary/50 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+          title="Export SubRip (.srt) Subtitles"
+        >
+          <Captions className="w-3.5 h-3.5" />
+          <span>SRT</span>
+        </button>
+        <button
+          onClick={() => handleExportSubtitles("vtt")}
+          className="px-3 py-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground border border-border bg-secondary/20 hover:bg-secondary/50 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+          title="Export WebVTT (.vtt) Subtitles"
+        >
+          <Captions className="w-3.5 h-3.5" />
+          <span>VTT</span>
         </button>
         <button
           onClick={handleExportTemplate}
