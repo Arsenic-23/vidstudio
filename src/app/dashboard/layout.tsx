@@ -21,8 +21,22 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
-  Trash2
+  Trash2,
+  Library,
+  LayoutTemplate,
+  Palette,
+  Layers,
+  BarChart3,
+  Wrench,
+  Activity,
+  Keyboard,
+  FileText,
+  Captions,
+  Webhook,
+  History
 } from "lucide-react";
+import { CommandPalette } from "@/components/dashboard/CommandPalette";
+import { ShortcutsModal } from "@/components/dashboard/ShortcutsModal";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -30,6 +44,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { user, setUser, setLoading, logout } = useAuthStore();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -100,6 +116,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   };
 
   useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      } else if (
+        e.key === "?" &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement)
+      ) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
         setNotificationsOpen(false);
@@ -136,7 +170,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const mainNavigation = [
     { name: "Overview", href: "/dashboard", icon: LayoutGrid },
     { name: "My Videos", href: "/dashboard/videos", icon: Clapperboard },
+    { name: "Templates", href: "/dashboard/templates", icon: LayoutTemplate },
+    { name: "Batch Studio", href: "/dashboard/batch", icon: Layers },
+    { name: "Asset Library", href: "/dashboard/library", icon: Library },
+    { name: "Brand Kits", href: "/dashboard/brand-kits", icon: Palette },
     { name: "Render Queue", href: "/dashboard/renders", icon: Cpu },
+    { name: "Diagnostics", href: "/dashboard/renders/diagnostics", icon: Activity },
+    { name: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
+    { name: "Activity Feed", href: "/dashboard/activity", icon: History },
+    { name: "Script Lab", href: "/dashboard/script-lab", icon: FileText },
+    { name: "Captions", href: "/dashboard/captions", icon: Captions },
+    { name: "API Explorer", href: "/dashboard/webhooks", icon: Webhook },
+    { name: "Studio Tools", href: "/dashboard/tools", icon: Wrench },
   ];
 
   const secondaryNavigation = [
@@ -362,19 +407,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </button>
 
           {}
-          <div className="hidden sm:flex items-center gap-2 max-w-[240px] w-full bg-secondary/20 border border-border/40 hover:border-border/80 px-2.5 py-1.5 rounded-lg text-muted-foreground focus-within:border-primary/40 focus-within:bg-secondary/35 focus-within:ring-0 transition-all duration-200">
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            className="hidden sm:flex items-center gap-2 max-w-[240px] w-full bg-secondary/20 border border-border/40 hover:border-border/80 px-2.5 py-1.5 rounded-lg text-muted-foreground hover:bg-secondary/35 transition-all duration-200 cursor-pointer text-left"
+          >
             <Search className="w-3.5 h-3.5 text-muted-foreground/50" />
-            <input
-              type="text"
-              placeholder="Search projects..."
-              className="bg-transparent border-none outline-none text-[11px] w-full text-foreground placeholder:text-muted-foreground/45"
-            />
+            <span className="text-[11px] flex-1 text-muted-foreground/55 truncate">
+              Search projects...
+            </span>
             <kbd className="hidden md:inline-flex h-4 select-none items-center gap-0.5 rounded border border-border/50 bg-secondary/60 px-1.5 font-mono text-[9px] font-medium text-muted-foreground/50">
               <span className="text-[10px]">⌘</span>K
             </kbd>
-          </div>
+          </button>
 
           <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              className="hidden md:flex p-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary/40 rounded-lg transition-all border border-transparent hover:border-border/50 cursor-pointer"
+              title="Keyboard Shortcuts (?)"
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
             {}
             <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-500/5 hover:bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] font-medium rounded-full shadow-[0_1px_2px_rgba(245,158,11,0.02)] transition-all">
               <Coins className="w-3.5 h-3.5 text-amber-500" />
@@ -497,6 +552,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </AnimatePresence>
         </main>
       </motion.div>
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
+      <ShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }
